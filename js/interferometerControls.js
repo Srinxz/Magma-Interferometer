@@ -173,14 +173,17 @@
       const tk = C.keyXY(tx, ty);
       this.spinAnims.set(tk, (delta >= 0 ? -1 : 1) * 0.55);
 
-      // Emit stone/crystal particle burst
+      // Emit stone/crystal particle burst & directional callout
       const pos = this.renderer.tileToScreenCenter(tx, ty);
       if (tile.type === 'shifter') {
         this.audio.playPhaseShift(tile.steps);
         this.renderer.spawnBurst(pos.x, pos.y, C.COLORS.phase[tile.steps % 4], 12);
+        this.renderer.spawnCallout(pos.x, pos.y - this.renderer.tileSize * 0.48, `PHASE +${((tile.steps || 0) % 4) * 90}°`, C.COLORS.phase[tile.steps % 4]);
       } else {
         this.audio.playRotate();
         this.renderer.spawnBurst(pos.x, pos.y, C.COLORS.brassBright, 8);
+        const label = tile.type === 'splitter' ? `SPLIT ${tile.orient}` : `MIRROR ${tile.orient}`;
+        this.renderer.spawnCallout(pos.x, pos.y - this.renderer.tileSize * 0.48, label, tile.type === 'splitter' ? '#6ef2f7' : '#ffe596');
       }
 
       this.state.recordMove();

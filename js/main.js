@@ -20,13 +20,23 @@
   window.addEventListener('resize', () => renderer.resize());
   renderer.resize();
 
-  // Gently reset particle vent memory on level load
-  state.onChange((event) => {
+  // Reset particle vent memory on level load & trigger live route redirect flashes
+  state.onChange((event, payload) => {
     if (event === 'level' || event === 'reset') {
       renderer.prevSolvedMap.clear();
+      renderer.redirectFlashes.length = 0;
+      renderer.callouts.length = 0;
+      renderer.onSolutionChanged(state.solution, true);
       renderer.resize();
+    } else if (event === 'solvedUpdate') {
+      renderer.onSolutionChanged(payload, false);
+    } else if (event === 'splitterShifted' && payload && payload.to) {
+      const p = renderer.tileToScreenCenter(payload.to.x, payload.to.y);
+      const col = String.fromCharCode(65 + payload.to.x);
+      renderer.spawnCallout(p.x, p.y - renderer.tileSize * 0.48, `SHIFT → ${col}${payload.to.y + 1}`, '#6ef2f7');
     }
   });
+  renderer.onSolutionChanged(state.solution, true);
 
   // Main animation loop
   let lastTime = performance.now();

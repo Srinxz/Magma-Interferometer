@@ -27,7 +27,12 @@
       this.tileSize = 72;
 
       this.particles = [];
+      this.redirectFlashes = []; // { x1, y1, x2, y2, kind: 'gain'|'loss', life, maxLife }
+      this.callouts = [];        // { x, y, text, color, life, maxLife }
+      this.prevActiveSegs = new Map(); // segKey -> maxAmp
       this.prevSolvedMap = new Map();
+      this.cachedPreviewKey = '';
+      this.cachedPreviewDiff = null;
       this.cavernPatternCanvas = this._createBasaltCavernTile();
       this.platformGrainCanvas = this._createRockyPlatformTile();
     }
@@ -195,6 +200,48 @@
       }
     }
 
+    spawnCallout(x, y, text, color = '#ffe596') {
+      this.callouts.push({
+        x,
+        y,
+        text,
+        color,
+        life: 0,
+        maxLife: 1.05,
+      });
+    }
+
+    onSolutionChanged(solution, silent) {
+      if (!solution || !solution.segments) return;
+      const nextMap = new Map();
+      for (const seg of solution.segments) {
+        const key = `${seg.x1},${seg.y1},${seg.x2},${seg.y2}`;
+        if (seg.active) nextMap.set(key, seg.maxAmp);
+
+        if (!silent) {
+          const prevAmp = this.prevActiveSegs.get(key) || 0;
+          const curAmp = seg.active ? seg.maxAmp : 0;
+          if (curAmp >= 0.05 && prevAmp < 0.05) {
+            // Newly energized path after redirect!
+            this.redirectFlashes.push({
+              x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2,
+              kind: 'gain', life: 0, maxLife: 0.58,
+            });
+          } else if (prevAmp >= 0.05 && curAmp < 0.05) {
+            // Path redirected away!
+            this.redirectFlashes.push({
+              x1: seg.x1, y1: seg.y1, x2: seg.x2, y2: seg.y2,
+              kind: 'loss', life: 0, maxLife: 0.52,
+            });
+          }
+        }
+      }
+      this.prevActiveSegs = nextMap;
+      // Invalidate hover preview cache whenever board state updates
+      this.cachedPreviewKey = '';
+      this.cachedPreviewDiff = null;
+    }
+
     updateParticles(dt) {
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
@@ -207,6 +254,19 @@
         p.y += p.vy * dt;
         p.vx *= Math.exp(-dt * 4.5);
         p.vy *= Math.exp(-dt * 4.5);
+      }
+
+      for (let i = this.redirectFlashes.length - 1; i >= 0; i--) {
+        const f = this.redirectFlashes[i];
+        f.life += dt;
+        if (f.life >= f.maxLife) this.redirectFlashes.splice(i, 1);
+      }
+
+      for (let i = this.callouts.length - 1; i >= 0; i--) {
+        const c = this.callouts[i];
+        c.life += dt;
+        c.y -= dt * 24;
+        if (c.life >= c.maxLife) this.callouts.splice(i, 1);
       }
     }
 
@@ -242,6 +302,15 @@
       };
       LC.drawWaveStreams(ctx, sol, this.originX, this.originY, this.tileSize, time, rippleParams);
 
+      // 5.2. Animate gain/loss redirect flashes when a splitter changes wave direction
+      this._drawRedirectFlashes(ctx);
+
+      // 5.4. Ghost preview rays showing where hovered rotation or slot shift will redirect waves
+      const hovered = controls ? controls.hoveredTile : null;
+      if (hovered && this.state.mode === root.MI.States.MODES.PLAYING) {
+        this._drawRedirectPreview(ctx, lvl, sol, hovered, time);
+      }
+
       // 5.5. Draw numbered rail tracks & slot sockets for shiftable interactive splitters
       if (lvl.splitterGroups && lvl.splitterGroups.length > 0) {
         this._drawSplitterRails(ctx, lvl.splitterGroups, hovered, hint, time);
@@ -266,7 +335,6 @@
       }
 
       // 7. Dark basalt pillar walls, volcanic source craters, fumarole vents & optical elements
-      const hovered = controls ? controls.hoveredTile : null;
       const hint = this.state.hintTile;
 
       for (let y = 0; y < lvl.height; y++) {
@@ -304,6 +372,7 @@
               hinted: isHinted,
               selected: isSelected,
               slotInfo: slotMeta,
+              incoming: st ? st.incoming : null,
               energy: st ? st.energy : 0,
               animAngle: controls ? controls.getAnimAngle(x, y) : 0,
             });
@@ -316,8 +385,9 @@
         this._drawHoverBrackets(ctx, hovered.x, hovered.y, lvl.grid[hovered.y][hovered.x], time);
       }
 
-      // 9. Spark bursts
+      // 9. Spark bursts & floating redirect callouts
       this._drawParticles(ctx);
+      this._drawCallouts(ctx);
 
       // 10. Top-down surveyor spotlight + warm subterranean glow + drifting ash motes
       this.spotlight.render(
@@ -669,6 +739,152 @@
       ctx.lineTo(x + s - pad, y + s - pad - len);
       ctx.stroke();
 
+      ctx.restore();
+    }
+
+    _drawRedirectFlashes(ctx) {
+      if (this.redirectFlashes.length === 0) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const f of this.redirectFlashes) {
+        const t = f.life / f.maxLife;
+        const a = (1 - t);
+        const p1 = this.tileToScreenCenter(f.x1, f.y1);
+        const p2 = this.tileToScreenCenter(f.x2, f.y2);
+
+        if (f.kind === 'gain') {
+          ctx.strokeStyle = '#fff5b8';
+          ctx.shadowColor = '#ffcf5c';
+          ctx.shadowBlur = 16;
+          ctx.globalAlpha = a * 0.92;
+          ctx.lineWidth = Math.max(3, this.tileSize * (0.14 - t * 0.08));
+        } else {
+          ctx.strokeStyle = '#ff6b4a';
+          ctx.shadowColor = '#d43f1c';
+          ctx.shadowBlur = 8;
+          ctx.globalAlpha = a * 0.52;
+          ctx.lineWidth = Math.max(2, this.tileSize * 0.07);
+        }
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _getHoverPreviewDiff(lvl, curSol, hovered) {
+      const tile = lvl.grid[hovered.y] && lvl.grid[hovered.y][hovered.x];
+      const slotLookup = this.state.findSlotAt(hovered.x, hovered.y);
+      const isEmptySlot = slotLookup && slotLookup.slotIndex !== slotLookup.group.slotIndex;
+      const isRotatable = tile && !tile.locked && (tile.type === 'splitter' || tile.type === 'mirror');
+
+      if (!isEmptySlot && !isRotatable) return null;
+
+      const key = `${lvl.id}:${this.state.moves}:${hovered.x},${hovered.y}:${isEmptySlot ? 'S' : 'R'}`;
+      if (this.cachedPreviewKey === key) return this.cachedPreviewDiff;
+
+      // Clone level grid safely without mutating live puzzle state
+      const cloneGrid = lvl.grid.map((row) => row.map((t) => ({ ...t })));
+      if (isEmptySlot) {
+        const grp = slotLookup.group;
+        const oldPos = grp.slots[grp.slotIndex];
+        const mover = cloneGrid[oldPos.y][oldPos.x];
+        cloneGrid[oldPos.y][oldPos.x] = { type: 'channel' };
+        cloneGrid[hovered.y][hovered.x] = mover;
+      } else {
+        cloneGrid[hovered.y][hovered.x].orient = tile.orient === '/' ? '\\' : '/';
+      }
+
+      const simSol = root.MI.WavePhysics.solve({
+        width: lvl.width,
+        height: lvl.height,
+        grid: cloneGrid,
+      });
+
+      const curActive = new Set();
+      for (const s of curSol.segments) {
+        if (s.active) curActive.add(`${s.x1},${s.y1},${s.x2},${s.y2}`);
+      }
+
+      const gained = [];
+      const lost = [];
+      for (const s of simSol.segments) {
+        const k = `${s.x1},${s.y1},${s.x2},${s.y2}`;
+        const wasOn = curActive.has(k);
+        if (s.active && !wasOn) gained.push(s);
+        else if (!s.active && wasOn) lost.push(s);
+      }
+
+      this.cachedPreviewKey = key;
+      this.cachedPreviewDiff = { gained, lost, isEmptySlot };
+      return this.cachedPreviewDiff;
+    }
+
+    _drawRedirectPreview(ctx, lvl, curSol, hovered, time) {
+      if (!curSol) return;
+      const diff = this._getHoverPreviewDiff(lvl, curSol, hovered);
+      if (!diff || (diff.gained.length === 0 && diff.lost.length === 0)) return;
+
+      const dashOff = -(time * 36) % 24;
+      ctx.save();
+      ctx.lineCap = 'round';
+
+      // Preview newly redirected paths as glowing dashed cyan lines
+      ctx.strokeStyle = '#6ef2f7';
+      ctx.shadowColor = '#5ee7ec';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = Math.max(2.2, this.tileSize * 0.055);
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = dashOff;
+      ctx.globalAlpha = 0.82;
+      for (const s of diff.gained) {
+        const p1 = this.tileToScreenCenter(s.x1, s.y1);
+        const p2 = this.tileToScreenCenter(s.x2, s.y2);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+
+      // Faint red-dashed indicator on paths that would turn OFF
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#ff7b61';
+      ctx.lineWidth = Math.max(1.6, this.tileSize * 0.036);
+      ctx.setLineDash([3, 6]);
+      ctx.globalAlpha = 0.48;
+      for (const s of diff.lost) {
+        const p1 = this.tileToScreenCenter(s.x1, s.y1);
+        const p2 = this.tileToScreenCenter(s.x2, s.y2);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    _drawCallouts(ctx) {
+      if (this.callouts.length === 0) return;
+      ctx.save();
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const c of this.callouts) {
+        const a = Math.max(0, 1 - c.life / c.maxLife);
+        ctx.globalAlpha = a;
+        const tw = ctx.measureText(c.text).width + 12;
+        ctx.fillStyle = 'rgba(10, 14, 16, 0.88)';
+        ctx.strokeStyle = c.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(c.x - tw / 2, c.y - 9, tw, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = c.color;
+        ctx.fillText(c.text, c.x, c.y + 0.5);
+      }
       ctx.restore();
     }
 

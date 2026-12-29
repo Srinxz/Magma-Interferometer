@@ -425,6 +425,11 @@
       ctx.stroke();
     }
 
+    // Draw active outgoing T (transmit 0°) and R (reflect +90°) port arrows on splitters & mirrors
+    if ((tile.type === 'splitter' || tile.type === 'mirror') && opts.incoming && opts.incoming.length > 0) {
+      drawRedirectPortArrows(ctx, tile, opts.incoming, tileSize, time, isHovered || opts.selected);
+    }
+
     // Hint pulsing halo ring
     if (isHinted) {
       ctx.strokeStyle = `rgba(255, 228, 128, ${0.45 + 0.55 * pulse})`;
@@ -436,6 +441,78 @@
       ctx.setLineDash([]);
     }
 
+    ctx.restore();
+  }
+
+  /**
+   * Draws crisp directional port arrows showing exact outgoing channel redirection
+   * from every active incoming wave hitting a splitter or mirror.
+   */
+  function drawRedirectPortArrows(ctx, tile, incoming, tileSize, time, emphasized) {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+    const outDist = tileSize * 0.42;
+    const head = Math.max(4, tileSize * 0.085);
+    const seen = new Set();
+
+    ctx.save();
+    for (const inc of incoming) {
+      // inc.dir is the side the wave ARRIVES from; travel direction is OPP[inc.dir]
+      const travelDir = C.OPP[inc.dir];
+      const reflDir = tile.orient === '/' ? REFLECT_SLASH[travelDir] : REFLECT_BACKSLASH[travelDir];
+
+      const ports = tile.type === 'splitter'
+        ? [
+          { d: travelDir, kind: 'T', color: '#ffe48f' },
+          { d: reflDir, kind: 'R', color: '#5ee7ec' },
+        ]
+        : [{ d: reflDir, kind: 'R', color: '#ffe48f' }];
+
+      for (const p of ports) {
+        const key = `${p.d}-${p.kind}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const vx = C.DX[p.d];
+        const vy = C.DY[p.d];
+        const px = -vy;
+        const py = vx;
+        const x0 = vx * tileSize * 0.24;
+        const y0 = vy * tileSize * 0.24;
+        const x1 = vx * outDist;
+        const y1 = vy * outDist;
+
+        ctx.strokeStyle = p.color;
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = emphasized ? 0.96 : (0.62 + pulse * 0.22);
+        ctx.lineWidth = emphasized ? 2.4 : 1.8;
+
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+
+        // Crisp arrowhead pointing down the redirected channel
+        ctx.beginPath();
+        ctx.moveTo(x1 + vx * head * 0.7, y1 + vy * head * 0.7);
+        ctx.lineTo(x1 - vx * head * 0.4 + px * head * 0.62, y1 - vy * head * 0.4 + py * head * 0.62);
+        ctx.lineTo(x1 - vx * head * 0.4 - px * head * 0.62, y1 - vy * head * 0.4 - py * head * 0.62);
+        ctx.closePath();
+        ctx.fill();
+
+        // Tiny T / R micro label when hovered or selected
+        if (emphasized) {
+          ctx.font = `700 ${Math.max(8, Math.round(tileSize * 0.11))}px "JetBrains Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#0c0809';
+          ctx.beginPath();
+          ctx.arc(x1 + px * 9, y1 + py * 9, 6.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.kind, x1 + px * 9, y1 + py * 9 + 0.5);
+        }
+      }
+    }
     ctx.restore();
   }
 

@@ -98,8 +98,8 @@
       lctx.globalCompositeOperation = 'source-over';
       lctx.clearRect(0, 0, lw, lh);
 
-      // Ambient darkness base — rich underground cavern shadow in spotlight mode
-      const darknessAlpha = this.mode === 'spotlight' ? 0.62 : 0.22;
+      // Ambient darkness base — keeps single-screen board boundaries & paths legible even in spotlight mode
+      const darknessAlpha = this.mode === 'spotlight' ? 0.50 : 0.16;
       lctx.fillStyle = `rgba(6, 3, 4, ${darknessAlpha})`;
       lctx.fillRect(0, 0, lw, lh);
 
@@ -120,12 +120,12 @@
         lctx.fill();
       };
 
-      // Always gently illuminate the center of the board
+      // Gently illuminate the entire single-screen board so boundaries & wave paths stay clear
       if (level) {
         const bx = originX + (level.width * tileSize) / 2;
         const by = originY + (level.height * tileSize) / 2;
-        const br = Math.max(level.width, level.height) * tileSize * 0.62;
-        punch(bx, by, br, this.mode === 'spotlight' ? 0.6 : 0.95);
+        const br = Math.max(level.width, level.height) * tileSize * 0.72;
+        punch(bx, by, br, this.mode === 'spotlight' ? 0.78 : 0.98);
 
         // Sources & vents emit natural thermal light pools
         for (let y = 0; y < level.height; y++) {

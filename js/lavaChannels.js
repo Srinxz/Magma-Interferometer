@@ -212,16 +212,27 @@
           ctx.lineTo(nx, ny);
           ctx.stroke();
 
-          // Subtle pulsing dormant lava veins inside unlit underground tubes
+          // Subtle pulsing dormant lava veins & wave-path centerline inside unlit narrow tubes
           const pulse = 0.5 + 0.5 * Math.sin(t * 1.8 + x * 1.3 + y * 1.7 + d);
-          ctx.strokeStyle = `rgba(195, 58, 16, ${(0.22 + pulse * 0.14).toFixed(3)})`;
-          ctx.lineWidth = Math.max(1.8, tubeW * 0.28);
-          ctx.setLineDash([5, 6]);
+          ctx.strokeStyle = `rgba(218, 92, 42, ${(0.34 + pulse * 0.16).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.6, tubeW * 0.2);
+          ctx.setLineDash([4, 6]);
           ctx.beginPath();
           ctx.moveTo(cx, cy);
           ctx.lineTo(nx, ny);
           ctx.stroke();
           ctx.setLineDash([]);
+
+          // Crisp narrow-channel wave-path guide dot at midpoint (makes every route readable at a glance)
+          const mx = (cx + nx) * 0.5;
+          const my = (cy + ny) * 0.5;
+          const segAmpMid = activeSegMap.get(`${x},${y},${d}`) || 0;
+          if (segAmpMid < 0.04) {
+            ctx.fillStyle = 'rgba(212, 163, 89, 0.32)';
+            ctx.beginPath();
+            ctx.arc(mx, my, Math.max(1.4, tileSize * 0.022), 0, Math.PI * 2);
+            ctx.fill();
+          }
 
           // Thin bright inner cliff-edge rim catching magma light
           const ux = (nx - cx) / tileSize;
@@ -447,6 +458,20 @@
       ctx.arc(bx, by, Math.max(1.4, tileSize * 0.025 * (0.65 + clampedAmp * 0.5)), 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // 6. Crisp directional flow chevron showing exact wave travel path along the narrow channel
+    const cProg = ((time * 0.55) % 1 + 1) % 1;
+    const chx = x1 + dx * cProg;
+    const chy = y1 + dy * cProg;
+    const cSize = Math.max(4, tileSize * 0.075);
+    ctx.globalAlpha = Math.min(0.82, 0.32 + clampedAmp * 0.38) * Math.sin(cProg * Math.PI);
+    ctx.strokeStyle = '#fff9df';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(chx - ux * cSize + nx * cSize * 0.72, chy - uy * cSize + ny * cSize * 0.72);
+    ctx.lineTo(chx + ux * cSize * 0.45, chy + uy * cSize * 0.45);
+    ctx.lineTo(chx - ux * cSize - nx * cSize * 0.72, chy - uy * cSize - ny * cSize * 0.72);
+    ctx.stroke();
 
     ctx.globalAlpha = 1;
   }

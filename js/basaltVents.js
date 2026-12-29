@@ -214,6 +214,30 @@
       ctx.fillText(`φ${deg}°`, 0, -r * 1.44 + 7.5);
     }
 
+    // Clear top-down Starting Point zone border & START plaque
+    const zHalf = tileSize * 0.46;
+    ctx.strokeStyle = `rgba(255, 198, 92, ${(0.52 + pulse * 0.28).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.roundRect(-zHalf, -zHalf, zHalf * 2, zHalf * 2, 7);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const sTagW = Math.max(38, tileSize * 0.62);
+    ctx.fillStyle = 'rgba(28, 16, 10, 0.94)';
+    ctx.strokeStyle = COLORS.brassBright;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(-sTagW / 2, r * 0.94, sTagW, 14, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffe596';
+    ctx.font = `700 ${Math.max(7.5, Math.round(tileSize * 0.105))}px "JetBrains Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('START', 0, r * 0.94 + 7.5);
+
     ctx.restore();
   }
 
@@ -247,6 +271,18 @@
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.72, 0, Math.PI * 2);
     ctx.fill();
+
+    // Clear dashed Target Zone perimeter framing every goal vent on the board
+    const tzHalf = tileSize * 0.46;
+    ctx.strokeStyle = isCancel
+      ? (sat ? 'rgba(110, 242, 247, 0.92)' : 'rgba(94, 231, 236, 0.54)')
+      : (sat ? 'rgba(255, 232, 142, 0.92)' : 'rgba(255, 198, 92, 0.54)');
+    ctx.lineWidth = sat ? 2 : 1.5;
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    ctx.roundRect(-tzHalf, -tzHalf, tzHalf * 2, tzHalf * 2, 7);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
     // Jagged dark basalt vent rim stones encircling the shaft
     ctx.fillStyle = '#221a18';

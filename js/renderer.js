@@ -144,14 +144,17 @@
       const lvl = this.state.level;
       if (!lvl) return;
       const isNarrow = this.width < 700;
-      const topPad = isNarrow ? 116 : 98;
-      const bottomPad = isNarrow ? 120 : 108;
-      const sidePad = isNarrow ? 18 : 42;
+      // Reserve full room for top/bottom HUD + outer board boundary rim + coordinate ticks
+      const topPad = isNarrow ? 128 : 112;
+      const bottomPad = isNarrow ? 128 : 118;
+      const sidePad = isNarrow ? 34 : 62;
 
-      const availW = Math.max(240, this.width - sidePad * 2);
-      const availH = Math.max(220, this.height - topPad - bottomPad);
+      const availW = Math.max(220, this.width - sidePad * 2);
+      const availH = Math.max(200, this.height - topPad - bottomPad);
 
-      this.tileSize = Math.floor(Math.min(availW / lvl.width, availH / lvl.height, 98));
+      const maxTileByW = availW / (lvl.width + 0.35);
+      const maxTileByH = availH / (lvl.height + 0.35);
+      this.tileSize = Math.floor(Math.max(36, Math.min(maxTileByW, maxTileByH, 96)));
       const boardW = this.tileSize * lvl.width;
       const boardH = this.tileSize * lvl.height;
 
@@ -414,13 +417,47 @@
       // Inner recessed subterranean floor plane
       ctx.fillStyle = '#140f0e';
       ctx.beginPath();
-      ctx.roundRect(this.originX - 6, this.originY - 6, boardW + 12, boardH + 12, 12);
+      ctx.roundRect(this.originX - 6, this.originY - 6, boardW + 12, boardH + 12, 10);
       ctx.fill();
 
-      // Subtle inner brass observatory survey border etched into the basalt floor
-      ctx.strokeStyle = 'rgba(212, 163, 89, 0.16)';
-      ctx.lineWidth = 1.2;
+      // Clear single-screen outer containment boundary frame
+      ctx.strokeStyle = 'rgba(242, 207, 136, 0.62)';
+      ctx.lineWidth = 2.4;
       ctx.stroke();
+
+      // Crisp inner hairline boundary aligned flush to the playable grid
+      ctx.strokeStyle = 'rgba(212, 163, 89, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(this.originX, this.originY, boardW, boardH);
+
+      // Four glowing brass corner anchor brackets marking board boundaries
+      const bLen = Math.max(12, this.tileSize * 0.22);
+      const ox = this.originX - 6;
+      const oy = this.originY - 6;
+      const bx2 = this.originX + boardW + 6;
+      const by2 = this.originY + boardH + 6;
+      ctx.strokeStyle = '#ffe296';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy + bLen); ctx.lineTo(ox, oy); ctx.lineTo(ox + bLen, oy);
+      ctx.moveTo(bx2 - bLen, oy); ctx.lineTo(bx2, oy); ctx.lineTo(bx2, oy + bLen);
+      ctx.moveTo(ox, by2 - bLen); ctx.lineTo(ox, by2); ctx.lineTo(ox + bLen, by2);
+      ctx.moveTo(bx2 - bLen, by2); ctx.lineTo(bx2, by2); ctx.lineTo(bx2, by2 - bLen);
+      ctx.stroke();
+
+      // Subtle coordinate labels along top & left board boundary (A,B,C... / 1,2,3...)
+      ctx.fillStyle = 'rgba(222, 186, 126, 0.56)';
+      ctx.font = `600 ${Math.max(9, Math.round(this.tileSize * 0.135))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let x = 0; x < lvl.width; x++) {
+        const lx = this.originX + (x + 0.5) * this.tileSize;
+        ctx.fillText(String.fromCharCode(65 + x), lx, this.originY - 15);
+      }
+      for (let y = 0; y < lvl.height; y++) {
+        const ly = this.originY + (y + 0.5) * this.tileSize;
+        ctx.fillText(String(y + 1), this.originX - 16, ly);
+      }
 
       ctx.restore();
     }

@@ -174,6 +174,20 @@
     ctx.save();
     ctx.translate(cx, cy);
 
+    // Clear Splitter / Mirror / Phase socket position pad & label badge
+    const padHalf = tileSize * 0.43;
+    ctx.strokeStyle = tile.type === 'splitter'
+      ? (isHovered ? 'rgba(130, 245, 250, 0.9)' : 'rgba(94, 231, 236, 0.34)')
+      : isHovered
+        ? 'rgba(255, 224, 130, 0.85)'
+        : 'rgba(212, 163, 89, 0.24)';
+    ctx.lineWidth = isHovered ? 1.8 : 1.1;
+    ctx.setLineDash(tile.locked ? [] : [3, 3]);
+    ctx.beginPath();
+    ctx.roundRect(-padHalf, -padHalf, padHalf * 2, padHalf * 2, 6);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
     // Subtle socket plate underneath interactive elements
     if (isInteractive(tile)) {
       ctx.beginPath();
@@ -369,6 +383,23 @@
         ctx.lineTo(i * dr * 0.34, dr * 0.7);
         ctx.stroke();
       }
+    }
+
+    // Small crisp position tag beneath splitters so splitter positions stand out immediately
+    if (tile.type === 'splitter') {
+      const sTagW = Math.max(36, tileSize * 0.58);
+      ctx.fillStyle = tile.locked ? 'rgba(20, 18, 22, 0.88)' : 'rgba(12, 26, 30, 0.92)';
+      ctx.strokeStyle = tile.locked ? 'rgba(155, 160, 175, 0.48)' : 'rgba(94, 231, 236, 0.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-sTagW / 2, r * 0.96, sTagW, 13, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = tile.locked ? '#cfd6e0' : '#a8f8fc';
+      ctx.font = `700 ${Math.max(7, Math.round(tileSize * 0.095))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tile.locked ? 'FIX 50' : 'SPLIT', 0, r * 0.96 + 6.8);
     }
 
     // Hint pulsing halo ring

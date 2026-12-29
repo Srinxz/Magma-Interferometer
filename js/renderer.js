@@ -6,6 +6,11 @@
   const BV = root.MI.BasaltVents;
   const WS = root.MI.WaveSplitters;
 
+  function hash2(a, b, c) {
+    const s = Math.sin(a * 127.1 + b * 311.7 + (c || 0) * 74.7) * 43758.5453123;
+    return s - Math.floor(s);
+  }
+
   class Renderer {
     constructor(canvas, state, spotlight) {
       this.canvas = canvas;
@@ -23,32 +28,102 @@
 
       this.particles = [];
       this.prevSolvedMap = new Map();
-      this.slabPatternCanvas = this._createStoneGrainCanvas();
+      this.cavernPatternCanvas = this._createBasaltCavernTile();
+      this.platformGrainCanvas = this._createRockyPlatformTile();
     }
 
-    _createStoneGrainCanvas() {
+    /**
+     * Offscreen procedural dark volcanic bedrock texture with faint magma fissures.
+     */
+    _createBasaltCavernTile() {
+      const size = 256;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const g = c.getContext('2d');
+
+      g.fillStyle = '#0e0b0b';
+      g.fillRect(0, 0, size, size);
+
+      // Layered polygonal dark basalt rock facets across the subterranean floor
+      const cells = 6;
+      const step = size / cells;
+      for (let cy = 0; cy < cells; cy++) {
+        for (let cx = 0; cx < cells; cx++) {
+          const px = (cx + 0.5 + (hash2(cx, cy, 1) - 0.5) * 0.25) * step;
+          const py = (cy + 0.5 + (hash2(cx, cy, 2) - 0.5) * 0.25) * step;
+          const r = step * (0.56 + hash2(cx, cy, 3) * 0.14);
+          const shade = 16 + Math.floor(hash2(cx, cy, 4) * 16);
+
+          g.fillStyle = `rgb(${shade + 4}, ${shade}, ${shade - 1})`;
+          g.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+          g.lineWidth = 2;
+          g.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3 + 0.22;
+            const vx = px + Math.cos(a) * r;
+            const vy = py + Math.sin(a) * r;
+            if (i === 0) g.moveTo(vx, vy);
+            else g.lineTo(vx, vy);
+          }
+          g.closePath();
+          g.fill();
+          g.stroke();
+        }
+      }
+
+      // Coarse volcanic grain & dust speckles
+      for (let i = 0; i < 580; i++) {
+        const x = (i * 71 + 13) % size;
+        const y = (i * 113 + Math.floor(i / 4) * 29) % size;
+        const w = 1 + (i % 3);
+        g.fillStyle = i % 3 === 0 ? 'rgba(180, 145, 125, 0.035)' : 'rgba(0, 0, 0, 0.24)';
+        g.fillRect(x, y, w, w);
+      }
+
+      // Deep subterranean glowing magma micro-fissures far beneath the basalt crust
+      g.strokeStyle = 'rgba(215, 62, 14, 0.16)';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(18, 42);
+      g.lineTo(66, 78);
+      g.lineTo(94, 62);
+      g.lineTo(132, 108);
+      g.moveTo(66, 78);
+      g.lineTo(54, 134);
+      g.moveTo(192, 148);
+      g.lineTo(222, 186);
+      g.lineTo(196, 224);
+      g.stroke();
+
+      return c;
+    }
+
+    /**
+     * Offscreen dark rocky slab surface grain for elevated platforms.
+     */
+    _createRockyPlatformTile() {
       const c = document.createElement('canvas');
       c.width = 128;
       c.height = 128;
       const g = c.getContext('2d');
-      g.fillStyle = '#191413';
+      g.fillStyle = '#241c1a';
       g.fillRect(0, 0, 128, 128);
       for (let i = 0; i < 420; i++) {
         const x = (i * 53) % 128;
         const y = (i * 97 + Math.floor(i / 3) * 19) % 128;
         const s = 1 + (i % 3);
-        g.fillStyle = i % 2 === 0 ? 'rgba(255,215,175,0.025)' : 'rgba(0,0,0,0.12)';
+        g.fillStyle = i % 2 === 0 ? 'rgba(255, 220, 185, 0.035)' : 'rgba(0, 0, 0, 0.16)';
         g.fillRect(x, y, s, s);
       }
-      // Subtle hairline crack
-      g.strokeStyle = 'rgba(255, 110, 40, 0.045)';
+      g.strokeStyle = 'rgba(10, 6, 6, 0.45)';
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(14, 22);
-      g.lineTo(44, 48);
-      g.lineTo(66, 40);
-      g.moveTo(44, 48);
-      g.lineTo(52, 82);
+      g.lineTo(48, 52);
+      g.lineTo(74, 42);
+      g.moveTo(48, 52);
+      g.lineTo(62, 96);
       g.stroke();
       return c;
     }
@@ -140,24 +215,27 @@
       this.computeLayout();
       ctx.clearRect(0, 0, this.width, this.height);
 
-      // 1. Deep caldera observatory backdrop + engraved rings
-      this._drawBackdrop(ctx, time);
+      // 1. Subterranean top-down dark basalt cavern floor
+      this._drawCavernBackdrop(ctx, time);
 
       if (!lvl) return;
 
       const boardW = lvl.width * this.tileSize;
       const boardH = lvl.height * this.tileSize;
 
-      // 2. Chamber basalt platform frame & individual stone tiles
-      this._drawBoardBase(ctx, lvl, boardW, boardH);
+      // 2. Irregular craggy basalt cliff border framing the underground chamber
+      this._drawCavernChamberRim(ctx, lvl, boardW, boardH);
 
-      // 3. Carved lava trenches & crossover frames
-      LC.drawTrenchBase(ctx, lvl, this.originX, this.originY, this.tileSize);
+      // 3. Elevated terraced rocky basalt platforms on non-tube tiles
+      this._drawRockyPlatforms(ctx, lvl, sol);
 
-      // 4. Live animated harmonic magma wave streams
+      // 4. Narrow deep-cut underground lava tubes (walls + shadowed bed + arch ribs)
+      LC.drawTrenchBase(ctx, lvl, this.originX, this.originY, this.tileSize, time, sol);
+
+      // 5. Glowing molten lava wave streams flowing inside narrow tubes
       LC.drawWaveStreams(ctx, sol, this.originX, this.originY, this.tileSize, time);
 
-      // 5. Bridge flow overlays & cracked basalt seals
+      // 6. Bridge flow overlays & cracked basalt tube-plug seals
       for (let y = 0; y < lvl.height; y++) {
         for (let x = 0; x < lvl.width; x++) {
           const tile = lvl.grid[y][x];
@@ -175,7 +253,7 @@
         }
       }
 
-      // 6. Basalt Walls, Magma Sources, Target Vents & Optical Elements
+      // 7. Dark basalt pillar walls, volcanic source craters, fumarole vents & optical elements
       const hovered = controls ? controls.hoveredTile : null;
       const hint = this.state.hintTile;
 
@@ -195,7 +273,6 @@
           } else if (tile.type === 'vent') {
             const vInfo = sol && sol.vents.find((v) => v.x === x && v.y === y);
             if (vInfo) {
-              // Burst celebratory sparks when a vent transitions to satisfied
               const wasSat = this.prevSolvedMap.get(vInfo.id) || false;
               if (vInfo.satisfied && !wasSat && this.state.mode === root.MI.States.MODES.PLAYING) {
                 this.spawnBurst(cx, cy, vInfo.mode === 'cancel' ? '#5ee7ec' : '#ffe675', 16);
@@ -215,15 +292,15 @@
         }
       }
 
-      // 7. Hover selection brass brackets
+      // 8. Hover selection brass brackets
       if (hovered && this.state.mode === root.MI.States.MODES.PLAYING) {
         this._drawHoverBrackets(ctx, hovered.x, hovered.y, lvl.grid[hovered.y][hovered.x], time);
       }
 
-      // 8. Particle sparks
+      // 9. Spark bursts
       this._drawParticles(ctx);
 
-      // 9. Atmospheric Spotlight + drifting ash motes
+      // 10. Top-down surveyor spotlight + warm subterranean glow + drifting ash motes
       this.spotlight.render(
         ctx,
         this.width,
@@ -236,7 +313,7 @@
         time
       );
 
-      // 10. Lock-in resonance harmonic wave ring across board when all vents satisfied
+      // 11. Subtle locking resonance pulse across the cavern
       if (sol && sol.allVentsSatisfied && this.state.mode === root.MI.States.MODES.PLAYING) {
         const frac = this.state.lockTimer / this.state.lockDuration;
         const bx = this.originX + boardW / 2;
@@ -252,84 +329,203 @@
       }
     }
 
-    _drawBackdrop(ctx, time) {
-      const cx = this.width / 2;
-      const cy = this.height / 2;
-      const maxR = Math.hypot(this.width, this.height) * 0.65;
-
-      const bg = ctx.createRadialGradient(cx, cy * 0.92, 20, cx, cy, maxR);
-      bg.addColorStop(0, '#271713');
-      bg.addColorStop(0.42, '#140d0c');
-      bg.addColorStop(1, '#070506');
-      ctx.fillStyle = bg;
+    _drawCavernBackdrop(ctx, time) {
+      // Tile procedural dark basalt bedrock over the whole viewport
+      const pat = ctx.createPattern(this.cavernPatternCanvas, 'repeat');
+      ctx.fillStyle = pat || '#0d0a0a';
       ctx.fillRect(0, 0, this.width, this.height);
 
-      // Subtle rotating astronomical/interferometer compass rings etched in floor
+      // Deep subterranean thermal glow radiating softly from beneath the cavern floor
+      const cx = this.width / 2;
+      const cy = this.height / 2;
+      const maxR = Math.hypot(this.width, this.height) * 0.62;
+      const pulse = 0.92 + 0.08 * Math.sin(time * 0.9);
+      const warm = ctx.createRadialGradient(cx, cy, 40, cx, cy, maxR);
+      warm.addColorStop(0, `rgba(120, 38, 12, ${(0.28 * pulse).toFixed(3)})`);
+      warm.addColorStop(0.5, 'rgba(32, 14, 10, 0.25)');
+      warm.addColorStop(1, 'rgba(4, 2, 3, 0.82)');
+      ctx.fillStyle = warm;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    /**
+     * Frames the chamber inside a thick, craggy subterranean dark basalt cliff rim.
+     */
+    _drawCavernChamberRim(ctx, lvl, boardW, boardH) {
+      const pad = Math.max(18, this.tileSize * 0.26);
+      const x0 = this.originX - pad;
+      const y0 = this.originY - pad;
+      const x1 = this.originX + boardW + pad;
+      const y1 = this.originY + boardH + pad;
+
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.strokeStyle = 'rgba(212, 163, 89, 0.055)';
+
+      // Build organic craggy outer cliff polygon enclosing the whole chamber
+      const buildCliffPath = (expand, seedOff) => {
+        ctx.beginPath();
+        const segsX = Math.max(8, lvl.width * 2);
+        const segsY = Math.max(6, lvl.height * 2);
+        let first = true;
+        const addPt = (px, py) => {
+          if (first) { ctx.moveTo(px, py); first = false; }
+          else ctx.lineTo(px, py);
+        };
+        // Top edge
+        for (let i = 0; i <= segsX; i++) {
+          const t = i / segsX;
+          const jag = (hash2(i, 1, seedOff) - 0.5) * 14;
+          addPt(x0 - expand + (x1 - x0 + expand * 2) * t, y0 - expand + jag);
+        }
+        // Right edge
+        for (let i = 1; i <= segsY; i++) {
+          const t = i / segsY;
+          const jag = (hash2(i, 2, seedOff) - 0.5) * 14;
+          addPt(x1 + expand + jag, y0 - expand + (y1 - y0 + expand * 2) * t);
+        }
+        // Bottom edge
+        for (let i = segsX - 1; i >= 0; i--) {
+          const t = i / segsX;
+          const jag = (hash2(i, 3, seedOff) - 0.5) * 14;
+          addPt(x0 - expand + (x1 - x0 + expand * 2) * t, y1 + expand + jag);
+        }
+        // Left edge
+        for (let i = segsY - 1; i > 0; i--) {
+          const t = i / segsY;
+          const jag = (hash2(i, 4, seedOff) - 0.5) * 14;
+          addPt(x0 - expand + jag, y0 - expand + (y1 - y0 + expand * 2) * t);
+        }
+        ctx.closePath();
+      };
+
+      // Outer deep shadow beneath cavern ledge
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      buildCliffPath(14, 1);
+      ctx.fill();
+
+      // Thick dark basalt upper cliff rim
+      const rockPat = ctx.createPattern(this.platformGrainCanvas, 'repeat');
+      ctx.fillStyle = rockPat || '#1a1312';
+      ctx.strokeStyle = 'rgba(130, 102, 86, 0.28)';
+      ctx.lineWidth = 2;
+      buildCliffPath(4, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner recessed subterranean floor plane
+      ctx.fillStyle = '#140f0e';
+      ctx.beginPath();
+      ctx.roundRect(this.originX - 6, this.originY - 6, boardW + 12, boardH + 12, 12);
+      ctx.fill();
+
+      // Subtle inner brass observatory survey border etched into the basalt floor
+      ctx.strokeStyle = 'rgba(212, 163, 89, 0.16)';
       ctx.lineWidth = 1.2;
-      for (let i = 1; i <= 3; i++) {
-        const r = Math.min(this.width, this.height) * (0.26 + i * 0.14);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.rotate(time * 0.015);
-      ctx.strokeStyle = 'rgba(212, 163, 89, 0.045)';
-      for (let i = 0; i < 12; i++) {
-        const a = (i * Math.PI) / 6;
-        const r1 = Math.min(this.width, this.height) * 0.36;
-        const r2 = r1 + 14;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
-        ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
-        ctx.stroke();
-      }
+      ctx.stroke();
+
       ctx.restore();
     }
 
-    _drawBoardBase(ctx, lvl, boardW, boardH) {
-      const pad = 12;
+    /**
+     * Renders elevated terraced dark rocky platforms on every non-tube cell,
+     * with warm orange rim-lighting on edges facing active glowing lava tubes!
+     */
+    _drawRockyPlatforms(ctx, lvl, sol) {
+      const rockPat = ctx.createPattern(this.platformGrainCanvas, 'repeat');
+      const s = this.tileSize;
+
+      // Helper to check if a neighboring cell has an active lava tube pouring glow
+      const tileEnergy = (tx, ty) => {
+        if (!sol || !sol.tileStats) return 0;
+        const t = lvl.grid[ty] && lvl.grid[ty][tx];
+        if (!t || !LC.isConduitTile(t)) return 0;
+        const st = sol.tileStats.get(C.keyXY(tx, ty));
+        return st ? Math.min(1, st.energy) : 0;
+      };
+
       ctx.save();
-
-      // Deep platform drop shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
-      ctx.beginPath();
-      ctx.roundRect(this.originX - pad + 4, this.originY - pad + 8, boardW + pad * 2, boardH + pad * 2, 16);
-      ctx.fill();
-
-      // Outer carved brass/basalt frame
-      const pattern = ctx.createPattern(this.slabPatternCanvas, 'repeat');
-      ctx.fillStyle = pattern || '#191312';
-      ctx.strokeStyle = 'rgba(212, 163, 89, 0.38)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(this.originX - pad, this.originY - pad, boardW + pad * 2, boardH + pad * 2, 14);
-      ctx.fill();
-      ctx.stroke();
-
-      // Subtle inner brass border line
-      ctx.strokeStyle = 'rgba(212, 163, 89, 0.14)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(this.originX - 4, this.originY - 4, boardW + 8, boardH + 8, 9);
-      ctx.stroke();
-
-      // Checkerboard volcanic stone tiles
       for (let y = 0; y < lvl.height; y++) {
         for (let x = 0; x < lvl.width; x++) {
-          const tx = this.originX + x * this.tileSize;
-          const ty = this.originY + y * this.tileSize;
-          const alt = (x + y) % 2 === 0;
-          ctx.fillStyle = alt ? 'rgba(34, 26, 24, 0.56)' : 'rgba(23, 18, 17, 0.56)';
-          ctx.fillRect(tx + 1, ty + 1, this.tileSize - 2, this.tileSize - 2);
-          ctx.strokeStyle = 'rgba(255, 220, 180, 0.035)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(tx + 1, ty + 1, this.tileSize - 2, this.tileSize - 2);
+          const tile = lvl.grid[y][x];
+          if (!tile) continue;
+
+          const px = this.originX + x * s;
+          const py = this.originY + y * s;
+          const cx = px + s * 0.5;
+          const cy = py + s * 0.5;
+
+          if (tile.type === 'empty') {
+            // Elevated dark rocky basalt shelf platform
+            const pad = Math.max(2, s * 0.04);
+            const r = Math.max(4, s * 0.11);
+
+            // Drop shadow into surrounding crevices / tubes
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+            ctx.beginPath();
+            ctx.roundRect(px + pad + 1.5, py + pad + 2.5, s - pad * 2, s - pad * 2, r);
+            ctx.fill();
+
+            // Main craggy basalt slab top
+            ctx.fillStyle = rockPat || '#231b19';
+            ctx.strokeStyle = '#3b2f2b';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(px + pad, py + pad, s - pad * 2, s - pad * 2, r);
+            ctx.fill();
+            ctx.stroke();
+
+            // Layered stepped rocky sub-shelf facet inside slab
+            const inset = s * (0.14 + hash2(x, y, 7) * 0.05);
+            ctx.fillStyle = (x + y) % 2 === 0 ? 'rgba(56, 44, 40, 0.34)' : 'rgba(42, 33, 30, 0.32)';
+            ctx.beginPath();
+            const sides = 6;
+            for (let i = 0; i < sides; i++) {
+              const a = (i / sides) * Math.PI * 2 + hash2(x, y, 12) * 0.5;
+              const rr = (s * 0.5 - inset) * (0.86 + hash2(x + i, y, 15) * 0.22);
+              const vx = cx + Math.cos(a) * rr;
+              const vy = cy + Math.sin(a) * rr;
+              if (i === 0) ctx.moveTo(vx, vy);
+              else ctx.lineTo(vx, vy);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // Small top-down volcanic pebbles / basalt rubble
+            const pebbles = 2 + (Math.floor(hash2(x, y, 19) * 3));
+            for (let p = 0; p < pebbles; p++) {
+              const ox = (hash2(x, y + p, 21) - 0.5) * s * 0.56;
+              const oy = (hash2(x + p, y, 22) - 0.5) * s * 0.56;
+              const pr = 1.8 + hash2(x + p, y + p, 23) * 2.4;
+              ctx.fillStyle = '#3d302c';
+              ctx.beginPath();
+              ctx.arc(cx + ox, cy + oy, pr, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Warm molten bounce rim-lighting along edges facing glowing lava tubes!
+            const glowEdges = [
+              { d: 0, x1: px + pad + 4, y1: py + pad + 1, x2: px + s - pad - 4, y2: py + pad + 1 }, // N
+              { d: 1, x1: px + s - pad - 1, y1: py + pad + 4, x2: px + s - pad - 1, y2: py + s - pad - 4 }, // E
+              { d: 2, x1: px + pad + 4, y1: py + s - pad - 1, x2: px + s - pad - 4, y2: py + s - pad - 1 }, // S
+              { d: 3, x1: px + pad + 1, y1: py + pad + 4, x2: px + pad + 1, y2: py + s - pad - 4 }, // W
+            ];
+            for (const ge of glowEdges) {
+              const e = tileEnergy(x + C.DX[ge.d], y + C.DY[ge.d]);
+              if (e > 0.08) {
+                ctx.strokeStyle = `rgba(255, 132, 48, ${(0.22 + e * 0.42).toFixed(3)})`;
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(ge.x1, ge.y1);
+                ctx.lineTo(ge.x2, ge.y2);
+                ctx.stroke();
+              }
+            }
+          } else {
+            // Subtle dark stone bedding under tube cells so grid reads cleanly inside cavern
+            ctx.fillStyle = '#181211';
+            ctx.fillRect(px + 1, py + 1, s - 2, s - 2);
+          }
         }
       }
-
       ctx.restore();
     }
 
@@ -345,21 +541,16 @@
       ctx.strokeStyle = interactive ? '#ffe394' : 'rgba(212, 163, 89, 0.5)';
       ctx.lineWidth = interactive ? 2.4 : 1.5;
 
-      // Four crisp corner brackets
       ctx.beginPath();
-      // Top-left
       ctx.moveTo(x + pad, y + pad + len);
       ctx.lineTo(x + pad, y + pad);
       ctx.lineTo(x + pad + len, y + pad);
-      // Top-right
       ctx.moveTo(x + s - pad - len, y + pad);
       ctx.lineTo(x + s - pad, y + pad);
       ctx.lineTo(x + s - pad, y + pad + len);
-      // Bottom-left
       ctx.moveTo(x + pad, y + s - pad - len);
       ctx.lineTo(x + pad, y + s - pad);
       ctx.lineTo(x + pad + len, y + s - pad);
-      // Bottom-right
       ctx.moveTo(x + s - pad - len, y + s - pad);
       ctx.lineTo(x + s - pad, y + s - pad);
       ctx.lineTo(x + s - pad, y + s - pad - len);

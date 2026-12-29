@@ -98,9 +98,9 @@
       lctx.globalCompositeOperation = 'source-over';
       lctx.clearRect(0, 0, lw, lh);
 
-      // Ambient darkness base — moody in spotlight mode, light in floodlight mode
-      const darknessAlpha = this.mode === 'spotlight' ? 0.56 : 0.18;
-      lctx.fillStyle = `rgba(7, 4, 5, ${darknessAlpha})`;
+      // Ambient darkness base — rich underground cavern shadow in spotlight mode
+      const darknessAlpha = this.mode === 'spotlight' ? 0.62 : 0.22;
+      lctx.fillStyle = `rgba(6, 3, 4, ${darknessAlpha})`;
       lctx.fillRect(0, 0, lw, lh);
 
       // Carve light apertures using destination-out
@@ -145,13 +145,13 @@
         }
       }
 
-      // Active magma segments illuminate surrounding carved stone
+      // Active glowing lava tubes cast rich pools of light onto adjacent basalt walls
       if (solution && solution.segments) {
         for (const seg of solution.segments) {
           if (!seg.active) continue;
           const mx = originX + ((seg.x1 + seg.x2) * 0.5 + 0.5) * tileSize;
           const my = originY + ((seg.y1 + seg.y2) * 0.5 + 0.5) * tileSize;
-          punch(mx, my, tileSize * (1.05 + Math.min(0.8, seg.maxAmp * 0.55)), Math.min(0.9, 0.45 + seg.maxAmp * 0.35));
+          punch(mx, my, tileSize * (1.28 + Math.min(0.9, seg.maxAmp * 0.65)), Math.min(0.96, 0.55 + seg.maxAmp * 0.36));
         }
       }
 

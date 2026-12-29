@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Magma Interferometer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas" aria-label="Magma Interferometer Game Canvas"></canvas>
+
+    <!-- Active Gameplay HUD -->
+    <div id="hud-layer" class="hidden">
+      <div class="hud-top">
+        <div class="hud-card level-header">
+          <div class="level-kicker">
+            <span id="hud-level-num">CHAMBER 01 / 08</span>
+          </div>
+          <div id="hud-level-title" class="level-title">First Tremor</div>
+          <div id="hud-level-hint" class="level-hint">Rotate the obsidian mirror to steer magma into the vent.</div>
+        </div>
+
+        <div class="hud-card vent-status-card">
+          <div id="hud-vent-pips" class="vent-pips"></div>
+          <div class="lock-meter-wrap">
+            <div id="hud-lock-label" class="lock-label">STANDBY</div>
+            <div class="lock-bar-bg">
+              <div id="hud-lock-fill" class="lock-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-card hud-actions">
+          <div class="moves-badge">
+            <span id="hud-moves" class="moves-val">0</span>
+            <span id="hud-par" class="moves-par">PAR 1</span>
+          </div>
+          <button id="btn-undo" class="icon-btn" title="Undo Move (Z)">↩ Undo</button>
+          <button id="btn-reset" class="icon-btn" title="Reset Chamber (X)">⟳</button>
+          <button id="btn-hint" class="icon-btn" title="Pulse Hint (H)">✦</button>
+          <button id="btn-spotlight" class="icon-btn active" title="Toggle Spotlight Mode (L)">◉ Lamp</button>
+          <button id="btn-mute" class="icon-btn" title="Toggle Audio (M)">♪</button>
+          <button id="btn-help" class="icon-btn" title="Physics Guide (?)">?</button>
+          <button id="btn-levels" class="icon-btn" title="Chamber Select (Esc)">☰</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-card legend-card">
+          <div class="legend-row">
+            <span class="phase-chip"><span class="phase-swatch" style="background:#ff9c33"></span>0°</span>
+            <span class="phase-chip"><span class="phase-swatch" style="background:#ffe66d"></span>90° (λ/4)</span>
+            <span class="phase-chip"><span class="phase-swatch" style="background:#5ee7ec"></span>180° (λ/2)</span>
+            <span class="phase-chip"><span class="phase-swatch" style="background:#c47aff"></span>270° (3λ/4)</span>
+            <span style="color:rgba(212,163,89,0.7)">| 1 tile = +90° | Split R: +90°</span>
+          </div>
+          <div class="controls-tip">
+            <kbd>Click</kbd> Rotate / Shift &nbsp;
+            <kbd>Right-Click</kbd> Reverse &nbsp;
+            <kbd>L</kbd> Lamp &nbsp;
+            <kbd>H</kbd> Hint &nbsp;
+            <kbd>Z</kbd> Undo
+          </div>
+        </div>
+
+        <div class="hud-card scope-card">
+          <div class="scope-header">
+            <span id="scope-title">WAVE INSPECTOR</span>
+            <span id="scope-amp" class="scope-reading">A = —</span>
+          </div>
+          <canvas id="scope-canvas" width="244" height="66"></canvas>
+          <div class="scope-sub">
+            <span id="scope-detail">Hover a channel or vent</span>
+            <span id="scope-phase">φ = —</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <!-- Title Screen Overlay -->
+    <div id="overlay-title" class="overlay overlay-title-bg">
+      <div class="modal-panel">
+        <div class="title-eyebrow">Volcanic Wave Optics Puzzle</div>
+        <h1 class="title-logo">Magma<br />Interferometer</h1>
+        <p class="modal-subtitle">
+          Channel coherent molten waves through carved basalt trenches. Split, shift, amplify, and cancel seismic harmonics to lock every caldera vent.
+        </p>
+        <div class="btn-row">
+          <button id="btn-play" class="btn-primary">Enter Observatory</button>
+          <button id="btn-title-levels" class="btn-secondary">Select Chamber</button>
+          <button id="btn-title-help" class="btn-secondary">Guide</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Select Overlay -->
+    <div id="overlay-levels" class="overlay hidden">
+      <div class="modal-panel">
+        <div class="title-eyebrow">Caldera Chambers</div>
+        <h2 class="level-title" style="font-size:26px;margin-bottom:4px;">Select Chamber</h2>
+        <div id="level-grid" class="level-grid"></div>
+        <div class="btn-row">
+          <button id="btn-levels-close" class="btn-secondary">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Help / Physics Guide Overlay -->
+    <div id="overlay-help" class="overlay hidden">
+      <div class="modal-panel">
+        <div class="title-eyebrow">Field Manual</div>
+        <h2 class="level-title" style="font-size:24px;margin-bottom:4px;">Wave Physics &amp; Controls</h2>
+        <div class="help-grid">
+          <div class="help-item">
+            <h4>Phase &amp; Channels</h4>
+            <p>Each magma wave has wavelength <strong>λ = 4 tiles</strong>. Every tile traveled shifts phase by <strong>+90°</strong>. Same phase adds; 180° opposite cancels!</p>
+          </div>
+          <div class="help-item">
+            <h4>Mirrors &amp; Splitters</h4>
+            <p><strong>Mirror</strong> reflects 100% (0° shift). <strong>50/50 Splitter</strong> transmits 0.71 (0°) and reflects 0.71 (<strong>+90° shift</strong>).</p>
+          </div>
+          <div class="help-item">
+            <h4>Phase Shifters</h4>
+            <p>Click a crystal prism to cycle its delay: <strong>0° → 90° → 180° → 270°</strong>, aligning arms into constructive or null interference.</p>
+          </div>
+          <div class="help-item">
+            <h4>Basalt Vents</h4>
+            <p><strong>Amplify (Amber)</strong> requires strong amplitude (≥ threshold). <strong>Null (Cyan)</strong> requires incoming waves to cancel to near zero.</p>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-help-close" class="btn-primary">Got It</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Complete Overlay -->
+    <div id="overlay-complete" class="overlay hidden">
+      <div class="modal-panel">
+        <div class="title-eyebrow">Resonance Locked</div>
+        <h2 id="complete-title" class="level-title" style="font-size:28px;">Chamber Harmonized</h2>
+        <div id="complete-stars" class="stars-display">
+          <span class="star-icon">★</span>
+          <span class="star-icon">★</span>
+          <span class="star-icon">★</span>
+        </div>
+        <div class="stats-strip">
+          <div class="stat-box">
+            <span class="stat-label">Moves</span>
+            <span id="complete-moves" class="stat-val">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Par</span>
+            <span id="complete-par" class="stat-val">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Best</span>
+            <span id="complete-best" class="stat-val">0</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-complete-retry" class="btn-secondary">Replay</button>
+          <button id="btn-complete-next" class="btn-primary">Next Chamber</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Campaign Complete Overlay -->
+    <div id="overlay-victory" class="overlay hidden">
+      <div class="modal-panel">
+        <div class="title-eyebrow">Observatory Harmonized</div>
+        <h1 class="title-logo" style="font-size:38px;">Master of<br />Resonance</h1>
+        <p class="modal-subtitle">
+          Every volcanic chamber across the caldera is tuned to equilibrium. Your total stars and optimal moves have been inscribed.
+        </p>
+        <div class="stats-strip">
+          <div class="stat-box">
+            <span class="stat-label">Total Stars</span>
+            <span id="victory-stars" class="stat-val">0 / 24</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Chambers</span>
+            <span class="stat-val">8 / 8</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-victory-levels" class="btn-secondary">Select Chamber</button>
+          <button id="btn-victory-replay" class="btn-primary">Play Again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modules (classic scripts for both file:// and HTTP compatibility) -->
+  <script src="js/constants.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/waveSplitters.js"></script>
+  <script src="js/lavaChannels.js"></script>
+  <script src="js/basaltVents.js"></script>
+  <script src="js/wavePhysics.js"></script>
+  <script src="js/spotlight.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/states.js"></script>
+  <script src="js/interferometerControls.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

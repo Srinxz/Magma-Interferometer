@@ -242,6 +242,11 @@
       };
       LC.drawWaveStreams(ctx, sol, this.originX, this.originY, this.tileSize, time, rippleParams);
 
+      // 5.5. Draw numbered rail tracks & slot sockets for shiftable interactive splitters
+      if (lvl.splitterGroups && lvl.splitterGroups.length > 0) {
+        this._drawSplitterRails(ctx, lvl.splitterGroups, hovered, hint, time);
+      }
+
       // 6. Bridge flow overlays & cracked basalt tube-plug seals
       for (let y = 0; y < lvl.height; y++) {
         for (let x = 0; x < lvl.width; x++) {
@@ -289,9 +294,16 @@
             }
           } else if (WS.isOpticalElement(tile)) {
             const st = sol && sol.tileStats.get(C.keyXY(x, y));
+            const sLookup = this.state.findSlotAt(x, y);
+            const slotMeta = sLookup
+              ? { index: sLookup.slotIndex, total: sLookup.group.slots.length, id: sLookup.group.id }
+              : null;
+            const isSelected = Boolean(sLookup && this.state.selectedSplitterId === sLookup.group.id && sLookup.slotIndex === sLookup.group.slotIndex);
             WS.drawElement(ctx, tile, cx, cy, this.tileSize, time, {
               hovered: isHovered,
               hinted: isHinted,
+              selected: isSelected,
+              slotInfo: slotMeta,
               energy: st ? st.energy : 0,
               animAngle: controls ? controls.getAnimAngle(x, y) : 0,
             });
@@ -564,6 +576,66 @@
             // Subtle dark stone bedding under tube cells so grid reads cleanly inside cavern
             ctx.fillStyle = '#181211';
             ctx.fillRect(px + 1, py + 1, s - 2, s - 2);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawSplitterRails(ctx, groups, hovered, hint, time) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+      ctx.save();
+      for (const grp of groups) {
+        const isSel = this.state.selectedSplitterId === grp.id;
+        // Draw dashed glowing track rail linking every available slot for this splitter
+        if (grp.slots.length > 1) {
+          const p0 = this.tileToScreenCenter(grp.slots[0].x, grp.slots[0].y);
+          const p1 = this.tileToScreenCenter(grp.slots[grp.slots.length - 1].x, grp.slots[grp.slots.length - 1].y);
+          ctx.strokeStyle = isSel ? 'rgba(94, 231, 236, 0.56)' : 'rgba(94, 231, 236, 0.28)';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Draw each available position slot pad with its slot number (1, 2, 3...)
+        for (let i = 0; i < grp.slots.length; i++) {
+          const s = grp.slots[i];
+          const c = this.tileToScreenCenter(s.x, s.y);
+          const isCur = i === grp.slotIndex;
+          const isHov = Boolean(hovered && hovered.x === s.x && hovered.y === s.y);
+          const isHnt = Boolean(hint && hint.x === s.x && hint.y === s.y);
+
+          if (!isCur) {
+            const sr = this.tileSize * 0.28;
+            ctx.fillStyle = isHov ? 'rgba(30, 88, 98, 0.55)' : 'rgba(12, 30, 34, 0.52)';
+            ctx.strokeStyle = isHnt
+              ? `rgba(255, 228, 128, ${0.6 + pulse * 0.4})`
+              : isHov
+                ? '#7cf7ff'
+                : 'rgba(94, 231, 236, 0.52)';
+            ctx.lineWidth = isHov || isHnt ? 2 : 1.4;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, sr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Slot number badge inside empty position socket
+            ctx.fillStyle = isHov ? '#e6feff' : '#96e8ed';
+            ctx.font = `700 ${Math.max(10, Math.round(this.tileSize * 0.16))}px "JetBrains Mono", monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(String(i + 1), c.x, c.y + 0.5);
+
+            // Micro "POS n" label underneath
+            ctx.fillStyle = 'rgba(148, 236, 242, 0.85)';
+            ctx.font = `600 ${Math.max(7, Math.round(this.tileSize * 0.092))}px "JetBrains Mono", monospace`;
+            ctx.fillText(`SLOT ${i + 1}`, c.x, c.y + this.tileSize * 0.39);
           }
         }
       }

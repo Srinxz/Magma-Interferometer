@@ -44,9 +44,25 @@
     return g;
   }
 
-  function applyMoves(grid, moves) {
+  function applyMoves(grid, moves, splitterGroups) {
     for (const m of moves) {
-      const t = grid[m.y][m.x];
+      if (m.groupId && splitterGroups) {
+        const grp = splitterGroups.find((g) => g.id === m.groupId);
+        if (grp && m.slotIndex != null && grp.slots[m.slotIndex]) {
+          const oldSlot = grp.slots[grp.slotIndex];
+          const newSlot = grp.slots[m.slotIndex];
+          if (oldSlot && (oldSlot.x !== newSlot.x || oldSlot.y !== newSlot.y)) {
+            const tile = grid[oldSlot.y][oldSlot.x];
+            grid[oldSlot.y][oldSlot.x] = { type: 'channel' };
+            grid[newSlot.y][newSlot.x] = tile;
+            grp.slotIndex = m.slotIndex;
+          }
+          const t = grid[newSlot.y][newSlot.x];
+          if (t && m.orient != null) t.orient = m.orient;
+          continue;
+        }
+      }
+      const t = grid[m.y] && grid[m.y][m.x];
       if (!t) continue;
       if (m.orient != null) t.orient = m.orient;
       if (m.steps != null) t.steps = m.steps;
@@ -99,8 +115,8 @@
       build() {
         const g = makeGrid(7, 5);
         g[2][0] = S(DIR.E);
-        g[2][1] = P();
-        g[2][2] = X('\\'); // needs '/' to send N + E
+        g[2][1] = { type: 'splitter', orient: '\\', locked: false, groupId: 'S1' }; // shift right to (2,2) & rotate '/'
+        g[2][2] = P();
         g[1][2] = P();
         g[0][2] = V('amplify', { threshold: 0.65, label: 'V1', id: 'v1' });
         g[3][2] = P();
@@ -116,10 +132,23 @@
         g[4][0] = W();
         return g;
       },
+      splitterGroups: [
+        {
+          id: 'S1',
+          label: 'S1',
+          slotIndex: 0,
+          slots: [
+            { x: 1, y: 2 },
+            { x: 2, y: 2 },
+            { x: 3, y: 2 },
+          ],
+        },
+      ],
       solution: [
-        { x: 2, y: 2, orient: '/' },
+        { groupId: 'S1', x: 2, y: 2, slotIndex: 1, orient: '/' },
         { x: 5, y: 2, orient: '\\' },
       ],
+      par: 3,
     },
 
     // =========================================================================
@@ -230,8 +259,8 @@
     {
       id: 5,
       name: 'Null Vent',
-      hint: 'Cyan Ø vents require equal waves arriving 180° out of phase to cancel to 0.00.',
-      par: 3,
+      hint: 'Cyan Ø vents require equal waves arriving 180° out of phase. Shift S1 onto the junction!',
+      par: 4,
       width: 8,
       height: 6,
       build() {
@@ -246,11 +275,11 @@
         g[1][4] = X('/', true);
         g[0][4] = V('amplify', { threshold: 0.45, label: 'TOP', id: 'v_top' });
         g[1][5] = V('cancel', { maxAmp: 0.14, requireWave: true, label: 'NULL', id: 'v_null' });
-        // Lower arm -> hits splitter at (5,3) sending 0.50 E (V_AMP) and 0.50 N (NULL)
+        // Lower arm -> shiftable splitter starts at (4,3), shift right to (5,3) and rotate '/'
         g[3][2] = P();
         g[3][3] = P();
-        g[3][4] = P();
-        g[3][5] = X('\\'); // starts '\' (sends S stub + E), rotate to '/' (sends N + E)
+        g[3][4] = { type: 'splitter', orient: '\\', locked: false, groupId: 'S1' };
+        g[3][5] = P();
         g[2][5] = P();
         g[3][6] = P();
         g[3][7] = V('amplify', { threshold: 0.45, label: 'EAST', id: 'v_amp' });
@@ -262,8 +291,19 @@
         g[0][7] = W();
         return g;
       },
+      splitterGroups: [
+        {
+          id: 'S1',
+          label: 'S1',
+          slotIndex: 0,
+          slots: [
+            { x: 4, y: 3 },
+            { x: 5, y: 3 },
+          ],
+        },
+      ],
       solution: [
-        { x: 5, y: 3, orient: '/' },
+        { groupId: 'S1', x: 5, y: 3, slotIndex: 1, orient: '/' },
         { x: 2, y: 1, steps: 2 },
       ],
     },
@@ -274,8 +314,8 @@
     {
       id: 6,
       name: 'Obsidian Bridge',
-      hint: 'Brass crossover bridges keep horizontal and vertical waves completely isolated.',
-      par: 4,
+      hint: 'Brass bridges isolate crossing waves. Shift S1 left to feed the Null Vent path!',
+      par: 5,
       width: 9,
       height: 6,
       build() {
@@ -296,11 +336,11 @@
         g[3][4] = P();
         g[4][4] = V('cancel', { maxAmp: 0.14, requireWave: true, label: 'NULL', id: 'v_null' });
 
-        // Arm E: (2,2) -> (3,2) -> (4,2)[BRIDGE] -> (5,2) X('\') -> E to AMP Vent (7,2), S to (5,4) M('/') -> W to NULL Vent (4,4)
+        // Arm E: (2,2)->(3,2)->(4,2)[BRIDGE]->(5,2) shiftable splitter starts at (6,2), shift left to (5,2) & rotate '\'
         g[2][2] = P();
         g[2][3] = P();
-        g[2][5] = X('/'); // needs '\' to send S + E
-        g[2][6] = P();
+        g[2][5] = P();
+        g[2][6] = { type: 'splitter', orient: '/', locked: false, groupId: 'S1' };
         g[2][7] = V('amplify', { threshold: 0.45, label: 'AMP', id: 'v_amp' });
         g[3][5] = P();
         g[4][5] = M('\\'); // needs '/' to bend S->W into NULL
@@ -314,10 +354,21 @@
         g[0][0] = W();
         return g;
       },
+      splitterGroups: [
+        {
+          id: 'S1',
+          label: 'S1',
+          slotIndex: 1,
+          slots: [
+            { x: 5, y: 2 },
+            { x: 6, y: 2 },
+          ],
+        },
+      ],
       solution: [
         { x: 1, y: 0, orient: '/' },
         { x: 2, y: 0, steps: 3 },
-        { x: 5, y: 2, orient: '\\' },
+        { groupId: 'S1', x: 5, y: 2, slotIndex: 0, orient: '\\' },
         { x: 5, y: 4, orient: '/' },
       ],
     },
@@ -386,8 +437,8 @@
     {
       id: 8,
       name: 'Grand Resonance',
-      hint: 'Shatter the cracked basalt seal with constructive amplitude (≥ 0.90), then balance all 3 vents.',
-      par: 7,
+      hint: 'Shatter the basalt seal (≥ 0.90), shift S1 left onto F3, and balance all 3 vents.',
+      par: 8,
       width: 10,
       height: 7,
       build() {
@@ -406,10 +457,10 @@
         g[2][2] = P();
         g[2][3] = P();
         g[2][4] = X('\\', true); // Combines both arms! S->E (+90°) and E->E (0°) into Gate!
-        // Gate at (5,2) requires >= 0.90 to shatter open!
+        // Gate at (5,2) requires >= 0.90 to shatter open! Shiftable splitter S1 starts at (7,2) -> shift left to (6,2)!
         g[2][5] = G(0.9);
-        g[2][6] = X('/'); // needs '\' to send E -> V1 (AMP) and S -> Bridge -> V2 (NULL)
-        g[2][7] = P();
+        g[2][6] = P();
+        g[2][7] = { type: 'splitter', orient: '/', locked: false, groupId: 'S1' };
         g[2][8] = P();
         g[2][9] = V('amplify', { threshold: 0.65, label: 'EAST', id: 'v_east' });
 
@@ -443,10 +494,21 @@
         g[0][6] = W();
         return g;
       },
+      splitterGroups: [
+        {
+          id: 'S1',
+          label: 'S1',
+          slotIndex: 1,
+          slots: [
+            { x: 6, y: 2 },
+            { x: 7, y: 2 },
+          ],
+        },
+      ],
       solution: [
         { x: 1, y: 0, orient: '/' },
         { x: 2, y: 0, steps: 2 },
-        { x: 6, y: 2, orient: '\\' },
+        { groupId: 'S1', x: 6, y: 2, slotIndex: 0, orient: '\\' },
         { x: 2, y: 4, steps: 0 },
         { x: 5, y: 4, orient: '\\' },
         { x: 5, y: 5, orient: '\\' },
@@ -461,6 +523,12 @@
   function instantiateLevel(index) {
     const def = LEVELS[index];
     if (!def) return null;
+    const groups = (def.splitterGroups || []).map((g) => ({
+      id: g.id,
+      label: g.label,
+      slotIndex: g.slotIndex,
+      slots: g.slots.map((s) => ({ x: s.x, y: s.y })),
+    }));
     return {
       index,
       id: def.id,
@@ -470,29 +538,67 @@
       width: def.width,
       height: def.height,
       grid: def.build(),
+      splitterGroups: groups,
       solution: def.solution.map((s) => ({ ...s })),
     };
   }
 
-  function serializeGridState(grid) {
-    const snap = [];
+  function serializeGridState(grid, splitterGroups) {
+    const snap = {
+      tiles: [],
+      groups: (splitterGroups || []).map((g) => ({ id: g.id, slotIndex: g.slotIndex })),
+    };
     for (let y = 0; y < grid.length; y++) {
       for (let x = 0; x < grid[y].length; x++) {
         const t = grid[y][x];
         if (t && (t.type === 'mirror' || t.type === 'splitter' || t.type === 'shifter') && !t.locked) {
-          snap.push({ x, y, orient: t.orient, steps: t.steps });
+          snap.tiles.push({ x, y, type: t.type, orient: t.orient, steps: t.steps, groupId: t.groupId || null });
         }
       }
     }
     return snap;
   }
 
-  function restoreGridState(grid, snap) {
-    for (const item of snap) {
-      const t = grid[item.y] && grid[item.y][item.x];
-      if (!t) continue;
-      if (item.orient != null) t.orient = item.orient;
-      if (item.steps != null) t.steps = item.steps;
+  function restoreGridState(grid, snap, splitterGroups) {
+    if (Array.isArray(snap)) {
+      // Backward compatibility for simple array snapshots
+      for (const item of snap) {
+        const t = grid[item.y] && grid[item.y][item.x];
+        if (!t) continue;
+        if (item.orient != null) t.orient = item.orient;
+        if (item.steps != null) t.steps = item.steps;
+      }
+      return;
+    }
+    // Reset any slot positions to plain channel first, then restore exact tiles & group indices
+    if (splitterGroups) {
+      for (const g of splitterGroups) {
+        for (const s of g.slots) {
+          if (grid[s.y] && grid[s.y][s.x]) {
+            grid[s.y][s.x] = { type: 'channel' };
+          }
+        }
+      }
+      for (const gs of snap.groups || []) {
+        const g = splitterGroups.find((it) => it.id === gs.id);
+        if (g) g.slotIndex = gs.slotIndex;
+      }
+    }
+    for (const item of snap.tiles || []) {
+      if (item.groupId) {
+        grid[item.y][item.x] = {
+          type: item.type,
+          orient: item.orient,
+          steps: item.steps,
+          locked: false,
+          groupId: item.groupId,
+        };
+      } else {
+        const t = grid[item.y] && grid[item.y][item.x];
+        if (!t) continue;
+        if (item.orient != null) t.orient = item.orient;
+        if (item.steps != null) t.steps = item.steps;
+      }
     }
   }
 

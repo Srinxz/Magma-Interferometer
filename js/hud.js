@@ -53,6 +53,9 @@
         victoryStars: document.getElementById('victory-stars'),
         btnVictoryLevels: document.getElementById('btn-victory-levels'),
         btnVictoryReplay: document.getElementById('btn-victory-replay'),
+        // Splitter position strip
+        splittersCard: document.getElementById('hud-splitters-card'),
+        splitterList: document.getElementById('hud-splitter-list'),
         // Scope & live ripple controls
         scopeCanvas: document.getElementById('scope-canvas'),
         scopeTitle: document.getElementById('scope-title'),
@@ -180,6 +183,7 @@
           this._populateComplete(payload);
         } else if (event === 'spotlightMode') this._syncToggles();
         else if (event === 'muted') this._syncToggles();
+        else if (event === 'splitterSelect' || event === 'splitterShifted') this._syncSplitters();
         else if (event === 'toast') this.showToast(payload);
       });
     }
@@ -189,6 +193,7 @@
       this._syncLevelHeader();
       this._syncMoves();
       this._syncVents();
+      this._syncSplitters();
       this._syncToggles();
     }
 
@@ -223,6 +228,79 @@
     _syncMoves() {
       this.el.moves.textContent = String(this.state.moves);
       this.el.btnUndo.disabled = this.state.undoStack.length === 0;
+      this._syncSplitters();
+    }
+
+    _syncSplitters() {
+      const lvl = this.state.level;
+      const groups = (lvl && lvl.splitterGroups) || [];
+      if (groups.length === 0) {
+        this.el.splittersCard.classList.add('hidden');
+        this.el.splitterList.innerHTML = '';
+        return;
+      }
+      this.el.splittersCard.classList.remove('hidden');
+      this.el.splitterList.innerHTML = '';
+
+      for (const grp of groups) {
+        const curPos = grp.slots[grp.slotIndex];
+        const tile = lvl.grid[curPos.y] && lvl.grid[curPos.y][curPos.x];
+        const orient = tile ? tile.orient : '/';
+        const coord = `${String.fromCharCode(65 + curPos.x)}${curPos.y + 1}`;
+        const row = document.createElement('div');
+        row.className = 'splitter-row';
+        if (this.state.selectedSplitterId === grp.id) row.classList.add('selected');
+
+        const label = document.createElement('span');
+        label.className = 'splitter-pos-text';
+        label.textContent = `${grp.label}: ${coord} (${grp.slotIndex + 1}/${grp.slots.length}) ${orient}`;
+        label.addEventListener('click', () => {
+          this.audio.unlock();
+          this.state.selectSplitter(grp.id);
+        });
+
+        const btnPrev = document.createElement('button');
+        btnPrev.className = 'splitter-mini-btn';
+        btnPrev.textContent = '◀';
+        btnPrev.title = 'Shift Previous Position (← / A)';
+        btnPrev.disabled = grp.slotIndex <= 0;
+        btnPrev.addEventListener('click', () => {
+          this.audio.unlock();
+          this.state.shiftSplitterTo(grp.id, grp.slotIndex - 1);
+          this.audio.playPhaseShift(grp.slotIndex);
+        });
+
+        const btnNext = document.createElement('button');
+        btnNext.className = 'splitter-mini-btn';
+        btnNext.textContent = '▶';
+        btnNext.title = 'Shift Next Position (→ / D)';
+        btnNext.disabled = grp.slotIndex >= grp.slots.length - 1;
+        btnNext.addEventListener('click', () => {
+          this.audio.unlock();
+          this.state.shiftSplitterTo(grp.id, grp.slotIndex + 1);
+          this.audio.playPhaseShift(grp.slotIndex);
+        });
+
+        const btnRot = document.createElement('button');
+        btnRot.className = 'splitter-mini-btn';
+        btnRot.textContent = '↻';
+        btnRot.title = 'Rotate Orientation (Q / E / Space)';
+        btnRot.addEventListener('click', () => {
+          this.audio.unlock();
+          if (tile && root.MI.WaveSplitters.isInteractive(tile)) {
+            this.state.pushUndo();
+            root.MI.WaveSplitters.rotateTile(tile, 1);
+            this.audio.playRotate();
+            this.state.recordMove();
+          }
+        });
+
+        row.appendChild(label);
+        row.appendChild(btnPrev);
+        row.appendChild(btnNext);
+        row.appendChild(btnRot);
+        this.el.splitterList.appendChild(row);
+      }
     }
 
     _syncToggles() {

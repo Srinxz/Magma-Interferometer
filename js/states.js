@@ -27,6 +27,7 @@
       this.lockDuration = 1.05; // seconds of stable resonance to lock chamber
       this.hintTile = null;
       this.hintTimer = 0;
+      this.selectedSplitterId = null;
       this.rippleFrequency = C.DEFAULT_RIPPLE_FREQ || 1.0;
       this.rippleSpeed = C.DEFAULT_RIPPLE_SPEED || 1.0;
       this.prevVentSatisfied = new Map();
@@ -108,6 +109,9 @@
       this.hintTile = null;
       this.hintTimer = 0;
       this.prevVentSatisfied.clear();
+      this.selectedSplitterId = (this.level.splitterGroups && this.level.splitterGroups[0])
+        ? this.level.splitterGroups[0].id
+        : null;
       this.recompute(true);
       if (enterPlay) {
         this.setMode(MODES.PLAYING);
@@ -132,7 +136,7 @@
     pushUndo() {
       if (!this.level) return;
       this.undoStack.push({
-        snap: LV.serializeGridState(this.level.grid),
+        snap: LV.serializeGridState(this.level.grid, this.level.splitterGroups),
         moves: this.moves,
       });
       if (this.undoStack.length > 60) this.undoStack.shift();
@@ -141,12 +145,85 @@
     undo() {
       if (!this.level || this.undoStack.length === 0 || this.mode !== MODES.PLAYING) return false;
       const prev = this.undoStack.pop();
-      LV.restoreGridState(this.level.grid, prev.snap);
+      LV.restoreGridState(this.level.grid, prev.snap, this.level.splitterGroups);
       this.moves = prev.moves;
       this.lockTimer = 0;
       this.recompute(false);
       this.emit('undo', this.moves);
       return true;
+    }
+
+    getSplitterGroup(groupId) {
+      if (!this.level || !this.level.splitterGroups) return null;
+      return this.level.splitterGroups.find((g) => g.id === groupId) || null;
+    }
+
+    findSlotAt(x, y) {
+      if (!this.level || !this.level.splitterGroups) return null;
+      for (const g of this.level.splitterGroups) {
+        for (let i = 0; i < g.slots.length; i++) {
+          if (g.slots[i].x === x && g.slots[i].y === y) {
+            return { group: g, slotIndex: i };
+          }
+        }
+      }
+      return null;
+    }
+
+    selectSplitter(groupId) {
+      if (!groupId) return;
+      this.selectedSplitterId = groupId;
+      this.emit('splitterSelect', groupId);
+    }
+
+    selectNextSplitter(delta = 1) {
+      const groups = (this.level && this.level.splitterGroups) || [];
+      if (groups.length === 0) return null;
+      const idx = Math.max(0, groups.findIndex((g) => g.id === this.selectedSplitterId));
+      const next = groups[(idx + delta + groups.length) % groups.length];
+      this.selectedSplitterId = next.id;
+      this.emit('splitterSelect', next.id);
+      return next;
+    }
+
+    shiftSplitterTo(groupId, targetSlotIndex) {
+      if (!this.level || this.mode !== MODES.PLAYING) return false;
+      const grp = this.getSplitterGroup(groupId);
+      if (!grp || targetSlotIndex < 0 || targetSlotIndex >= grp.slots.length) return false;
+      if (targetSlotIndex === grp.slotIndex) return false;
+
+      const oldPos = grp.slots[grp.slotIndex];
+      const newPos = grp.slots[targetSlotIndex];
+      const tile = this.level.grid[oldPos.y] && this.level.grid[oldPos.y][oldPos.x];
+      if (!tile || tile.type !== 'splitter') return false;
+
+      this.pushUndo();
+      this.level.grid[oldPos.y][oldPos.x] = { type: 'channel' };
+      this.level.grid[newPos.y][newPos.x] = tile;
+      grp.slotIndex = targetSlotIndex;
+      this.selectedSplitterId = grp.id;
+
+      this.emit('splitterShifted', { group: grp, from: oldPos, to: newPos, slotIndex: targetSlotIndex });
+      this.recordMove();
+      return true;
+    }
+
+    shiftSelectedSplitter(delta) {
+      const groups = (this.level && this.level.splitterGroups) || [];
+      if (groups.length === 0) return false;
+      const grp = this.getSplitterGroup(this.selectedSplitterId) || groups[0];
+      const targetIdx = C.clamp(grp.slotIndex + delta, 0, grp.slots.length - 1);
+      if (targetIdx === grp.slotIndex) return false;
+      return this.shiftSplitterTo(grp.id, targetIdx);
+    }
+
+    getSelectedSplitterTile() {
+      const groups = (this.level && this.level.splitterGroups) || [];
+      if (groups.length === 0) return null;
+      const grp = this.getSplitterGroup(this.selectedSplitterId) || groups[0];
+      const pos = grp.slots[grp.slotIndex];
+      const tile = this.level.grid[pos.y] && this.level.grid[pos.y][pos.x];
+      return tile ? { grp, pos, tile } : null;
     }
 
     recordMove() {
@@ -183,6 +260,24 @@
       if (!this.level || this.mode !== MODES.PLAYING) return null;
       const solMoves = this.level.solution || [];
       for (const m of solMoves) {
+        if (m.groupId) {
+          const grp = this.getSplitterGroup(m.groupId);
+          if (grp && grp.slotIndex !== m.slotIndex) {
+            this.hintTile = { x: grp.slots[m.slotIndex].x, y: grp.slots[m.slotIndex].y };
+            this.hintTimer = 3.5;
+            this.emit('hint', this.hintTile);
+            return this.hintTile;
+          }
+          const cur = grp ? grp.slots[grp.slotIndex] : { x: m.x, y: m.y };
+          const t = this.level.grid[cur.y] && this.level.grid[cur.y][cur.x];
+          if (t && m.orient != null && t.orient !== m.orient) {
+            this.hintTile = { x: cur.x, y: cur.y };
+            this.hintTimer = 3.5;
+            this.emit('hint', this.hintTile);
+            return this.hintTile;
+          }
+          continue;
+        }
         const t = this.level.grid[m.y] && this.level.grid[m.y][m.x];
         if (!t) continue;
         if (m.orient != null && t.orient !== m.orient) {

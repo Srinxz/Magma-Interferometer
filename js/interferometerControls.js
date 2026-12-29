@@ -19,6 +19,9 @@
 
       // Active micro-rotation animation angles per tile key
       this.spinAnims = new Map();
+      // Active drag state for dragging shiftable splitters between slots
+      this.dragGroup = null;
+      this.dragMoved = false;
 
       this._bindEvents();
     }
@@ -27,6 +30,8 @@
       this.canvas.addEventListener('pointermove', (e) => this._onPointerMove(e));
       this.canvas.addEventListener('pointerleave', () => this._onPointerLeave());
       this.canvas.addEventListener('pointerdown', (e) => this._onPointerDown(e));
+      window.addEventListener('pointerup', (e) => this._onPointerUp(e));
+      this.canvas.addEventListener('wheel', (e) => this._onWheel(e), { passive: false });
       this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
       window.addEventListener('keydown', (e) => this._onKeyDown(e));
     }
@@ -51,7 +56,16 @@
 
       if (this.state.mode === root.MI.States.MODES.PLAYING && cell && this.state.level) {
         const tile = this.state.level.grid[cell.y][cell.x];
-        this.canvas.style.cursor = WS.isInteractive(tile) ? 'pointer' : 'crosshair';
+        const slotInfo = this.state.findSlotAt(cell.x, cell.y);
+        if (this.dragGroup) {
+          if (slotInfo && slotInfo.group.id === this.dragGroup.id && slotInfo.slotIndex !== this.dragGroup.slotIndex) {
+            this.dragMoved = true;
+            this.shiftWithFeedback(this.dragGroup.id, slotInfo.slotIndex);
+          }
+          this.canvas.style.cursor = 'grabbing';
+        } else {
+          this.canvas.style.cursor = (WS.isInteractive(tile) || slotInfo) ? 'pointer' : 'crosshair';
+        }
       } else {
         this.canvas.style.cursor = 'default';
       }
@@ -73,8 +87,68 @@
       const cell = this.renderer.screenToTile(p.x, p.y);
       if (!cell) return;
 
+      const slotInfo = this.state.findSlotAt(cell.x, cell.y);
+      // Clicking an EMPTY available slot shifts the linked splitter straight there!
+      if (slotInfo && slotInfo.slotIndex !== slotInfo.group.slotIndex) {
+        this.shiftWithFeedback(slotInfo.group.id, slotInfo.slotIndex);
+        return;
+      }
+
+      // Clicking a shiftable splitter selects it AND allows drag-to-shift or click-to-rotate
+      if (slotInfo && slotInfo.slotIndex === slotInfo.group.slotIndex && e.button === 0) {
+        this.state.selectSplitter(slotInfo.group.id);
+        this.dragGroup = slotInfo.group;
+        this.dragMoved = false;
+        return;
+      }
+
       const delta = (e.button === 2 || e.shiftKey) ? -1 : 1;
       this.interactTile(cell.x, cell.y, delta);
+    }
+
+    _onPointerUp(e) {
+      if (!this.dragGroup) return;
+      const grp = this.dragGroup;
+      const moved = this.dragMoved;
+      this.dragGroup = null;
+      this.dragMoved = false;
+      // Short click without dragging rotates the splitter in place
+      if (!moved) {
+        const cur = grp.slots[grp.slotIndex];
+        const delta = (e.button === 2 || e.shiftKey) ? -1 : 1;
+        this.interactTile(cur.x, cur.y, delta);
+      }
+    }
+
+    _onWheel(e) {
+      if (this.state.mode !== root.MI.States.MODES.PLAYING) return;
+      const cell = this.hoveredTile;
+      if (!cell) return;
+      const slotInfo = this.state.findSlotAt(cell.x, cell.y);
+      if (!slotInfo) return;
+      e.preventDefault();
+      this.audio.unlock();
+      const delta = e.deltaY > 0 ? 1 : -1;
+      this.state.selectSplitter(slotInfo.group.id);
+      const nextIdx = C.clamp(slotInfo.group.slotIndex + delta, 0, slotInfo.group.slots.length - 1);
+      if (nextIdx !== slotInfo.group.slotIndex) {
+        this.shiftWithFeedback(slotInfo.group.id, nextIdx);
+      }
+    }
+
+    shiftWithFeedback(groupId, targetSlotIndex) {
+      const grp = this.state.getSplitterGroup(groupId);
+      if (!grp) return false;
+      const ok = this.state.shiftSplitterTo(groupId, targetSlotIndex);
+      if (ok) {
+        const dest = grp.slots[grp.slotIndex];
+        const pos = this.renderer.tileToScreenCenter(dest.x, dest.y);
+        this.audio.playPhaseShift(targetSlotIndex);
+        this.renderer.spawnBurst(pos.x, pos.y, '#5ee7ec', 14);
+        const col = String.fromCharCode(65 + dest.x);
+        this.state.emit('toast', `${grp.label} → ${col}${dest.y + 1} (Pos ${targetSlotIndex + 1}/${grp.slots.length})`);
+      }
+      return ok;
     }
 
     interactTile(tx, ty, delta = 1) {
@@ -132,7 +206,31 @@
       }
 
       if (this.state.mode === MODES.PLAYING) {
-        if (key === 'z') {
+        if (key === 'arrowleft' || key === 'a' || key === '[') {
+          e.preventDefault();
+          const sel = this.state.getSelectedSplitterTile();
+          if (sel) this.shiftWithFeedback(sel.grp.id, sel.grp.slotIndex - 1);
+        } else if (key === 'arrowright' || key === 'd' || key === ']') {
+          e.preventDefault();
+          const sel = this.state.getSelectedSplitterTile();
+          if (sel) this.shiftWithFeedback(sel.grp.id, sel.grp.slotIndex + 1);
+        } else if (key === 'tab') {
+          e.preventDefault();
+          const next = this.state.selectNextSplitter(e.shiftKey ? -1 : 1);
+          if (next) this.state.emit('toast', `Selected ${next.label}`);
+        } else if (/^[1-9]$/.test(key)) {
+          const sel = this.state.getSelectedSplitterTile();
+          const idx = Number(key) - 1;
+          if (sel && idx < sel.grp.slots.length) {
+            this.shiftWithFeedback(sel.grp.id, idx);
+          }
+        } else if (key === 'e' || key === 'q' || key === ' ') {
+          e.preventDefault();
+          const sel = this.state.getSelectedSplitterTile();
+          if (sel) {
+            this.interactTile(sel.pos.x, sel.pos.y, key === 'q' ? -1 : 1);
+          }
+        } else if (key === 'z') {
           if (this.state.undo()) {
             this.audio.playRotate();
           }
@@ -150,8 +248,13 @@
           } else {
             this.state.setMode(MODES.HELP);
           }
-        } else if (key === 'r' && this.hoveredTile) {
-          this.interactTile(this.hoveredTile.x, this.hoveredTile.y, e.shiftKey ? -1 : 1);
+        } else if (key === 'r') {
+          if (this.hoveredTile) {
+            this.interactTile(this.hoveredTile.x, this.hoveredTile.y, e.shiftKey ? -1 : 1);
+          } else {
+            const sel = this.state.getSelectedSplitterTile();
+            if (sel) this.interactTile(sel.pos.x, sel.pos.y, e.shiftKey ? -1 : 1);
+          }
         } else if (key === 'escape') {
           this.state.setMode(MODES.LEVEL_SELECT);
         }

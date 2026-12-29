@@ -385,21 +385,44 @@
       }
     }
 
-    // Small crisp position tag beneath splitters so splitter positions stand out immediately
+    // Small crisp position tag beneath splitters showing exact slot & orientation position
     if (tile.type === 'splitter') {
-      const sTagW = Math.max(36, tileSize * 0.58);
-      ctx.fillStyle = tile.locked ? 'rgba(20, 18, 22, 0.88)' : 'rgba(12, 26, 30, 0.92)';
-      ctx.strokeStyle = tile.locked ? 'rgba(155, 160, 175, 0.48)' : 'rgba(94, 231, 236, 0.6)';
-      ctx.lineWidth = 1;
+      const slotMeta = opts.slotInfo;
+      let tagText = tile.locked ? `FIX ${tile.orient}` : `ROT ${tile.orient}`;
+      let tagW = Math.max(42, tileSize * 0.64);
+      if (slotMeta) {
+        tagText = `P${slotMeta.index + 1}/${slotMeta.total} ${tile.orient}`;
+        tagW = Math.max(48, tileSize * 0.72);
+      }
+      ctx.fillStyle = tile.locked
+        ? 'rgba(20, 18, 22, 0.9)'
+        : slotMeta && opts.selected
+          ? 'rgba(14, 52, 62, 0.96)'
+          : 'rgba(12, 26, 30, 0.94)';
+      ctx.strokeStyle = tile.locked
+        ? 'rgba(155, 160, 175, 0.48)'
+        : slotMeta && opts.selected
+          ? '#7cf7ff'
+          : 'rgba(94, 231, 236, 0.62)';
+      ctx.lineWidth = slotMeta && opts.selected ? 1.5 : 1;
       ctx.beginPath();
-      ctx.roundRect(-sTagW / 2, r * 0.96, sTagW, 13, 3);
+      ctx.roundRect(-tagW / 2, r * 0.96, tagW, 14, 4);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = tile.locked ? '#cfd6e0' : '#a8f8fc';
-      ctx.font = `700 ${Math.max(7, Math.round(tileSize * 0.095))}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = tile.locked ? '#cfd6e0' : '#b8fbff';
+      ctx.font = `700 ${Math.max(7.2, Math.round(tileSize * 0.098))}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(tile.locked ? 'FIX 50' : 'SPLIT', 0, r * 0.96 + 6.8);
+      ctx.fillText(tagText, 0, r * 0.96 + 7.2);
+    }
+
+    // Active selected ring when keyboard-selected for shifting
+    if (opts.selected && !tile.locked) {
+      ctx.strokeStyle = `rgba(94, 231, 236, ${0.58 + 0.35 * pulse})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, tileSize * 0.43, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Hint pulsing halo ring

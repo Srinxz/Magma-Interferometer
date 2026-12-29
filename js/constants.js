@@ -28,7 +28,9 @@
 
   // Wavelength = 4 tiles => phase shift of pi/2 per tile traveled
   const TILE_PHASE_STEP = HALF_PI;
-  const WAVE_OMEGA = 3.2; // visual angular frequency (rad/s)
+  const WAVE_OMEGA = 3.2; // base visual angular frequency (rad/s)
+  const DEFAULT_RIPPLE_FREQ = 1.0;  // multiplier (0.5x – 2.5x)
+  const DEFAULT_RIPPLE_SPEED = 1.0; // multiplier (0.25x – 2.5x)
 
   const STORAGE_KEY = 'magma_interferometer_v1';
 
@@ -156,6 +158,8 @@
     SQRT1_2,
     TILE_PHASE_STEP,
     WAVE_OMEGA,
+    DEFAULT_RIPPLE_FREQ,
+    DEFAULT_RIPPLE_SPEED,
     STORAGE_KEY,
     COLORS,
     normalizePhase,

@@ -107,7 +107,8 @@
   /**
    * Draws a top-down volcanic magma source crater injecting waves into narrow tubes.
    */
-  function drawSource(ctx, tile, cx, cy, tileSize, time) {
+  function drawSource(ctx, tile, cx, cy, tileSize, time, frequency) {
+    const freq = frequency != null ? frequency : 1.0;
     const r = tileSize * 0.36;
     const phase = (tile.phaseSteps || 0) * HALF_PI;
     const pColor = phaseToColor(phase);
@@ -187,14 +188,21 @@
     ctx.arc(0, 0, r * (0.64 + pulse * 0.08), 0, Math.PI * 2);
     ctx.fill();
 
-    // Expanding harmonic magma ripple ring
-    const rip = (time * 0.88) % 1;
-    ctx.strokeStyle = '#fff5cc';
-    ctx.globalAlpha = (1 - rip) * 0.72;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * (0.2 + rip * 0.62), 0, Math.PI * 2);
-    ctx.stroke();
+    // Expanding concentric glowing energy ripple rings scaled by frequency & strength
+    const ringCount = Math.max(1, Math.round(2 * freq));
+    ctx.save();
+    ctx.shadowColor = pColor;
+    ctx.shadowBlur = 8;
+    for (let k = 0; k < ringCount; k++) {
+      const rip = ((time * 0.82 * Math.max(0.6, freq * 0.7) + k / ringCount) % 1 + 1) % 1;
+      ctx.strokeStyle = k % 2 === 0 ? '#fff5cc' : pColor;
+      ctx.globalAlpha = (1 - rip) * (0.45 + 0.35 * Math.min(1.2, amp));
+      ctx.lineWidth = 1.6 + (1 - rip) * 1.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (0.18 + rip * 0.68), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
     ctx.globalAlpha = 1;
 
     // Tiny phase badge if non-default phase or amplitude

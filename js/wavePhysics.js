@@ -360,8 +360,26 @@
             y2: ny,
             dir,
             horizontal: dir === 1,
-            fwd: { re: fwd.re, im: fwd.im, amp: fwdAmp, phase: complexArg(fwd) },
-            bwd: { re: bwd.re, im: bwd.im, amp: bwdAmp, phase: complexArg(bwd) },
+            fwd: {
+              dir,
+              re: fwd.re,
+              im: fwd.im,
+              amp: fwdAmp,
+              strength: fwdAmp,
+              phase: complexArg(fwd),
+              frequency: 1.0,
+              speed: 1.0,
+            },
+            bwd: {
+              dir: OPP[dir],
+              re: bwd.re,
+              im: bwd.im,
+              amp: bwdAmp,
+              strength: bwdAmp,
+              phase: complexArg(bwd),
+              frequency: 1.0,
+              speed: 1.0,
+            },
             active: fwdAmp >= MIN_AMP || bwdAmp >= MIN_AMP,
             maxAmp: Math.max(fwdAmp, bwdAmp),
             overloaded:
@@ -385,11 +403,12 @@
   }
 
   /**
-   * Samples a live harmonic value y(t) = A * sin(omega * t - phase + kx)
+   * Samples a live harmonic ripple value y(t) = strength * sin(omega*speed*t - phase + freq*kx)
    * used by the HUD oscilloscope & channel renderer.
    */
-  function sampleWave(amp, phase, time, spatialOffset) {
-    return amp * Math.sin(time - phase + (spatialOffset || 0));
+  function sampleWave(amp, phase, time, spatialOffset, frequency) {
+    const freq = frequency != null ? frequency : 1.0;
+    return amp * Math.sin(time - phase + (spatialOffset || 0) * freq);
   }
 
   const WavePhysics = {

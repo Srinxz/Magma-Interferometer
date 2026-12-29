@@ -53,12 +53,16 @@
         victoryStars: document.getElementById('victory-stars'),
         btnVictoryLevels: document.getElementById('btn-victory-levels'),
         btnVictoryReplay: document.getElementById('btn-victory-replay'),
-        // Scope
+        // Scope & live ripple controls
         scopeCanvas: document.getElementById('scope-canvas'),
         scopeTitle: document.getElementById('scope-title'),
         scopeAmp: document.getElementById('scope-amp'),
         scopeDetail: document.getElementById('scope-detail'),
         scopePhase: document.getElementById('scope-phase'),
+        sliderFreq: document.getElementById('slider-freq'),
+        valFreq: document.getElementById('val-freq'),
+        sliderSpeed: document.getElementById('slider-speed'),
+        valSpeed: document.getElementById('val-speed'),
         toast: document.getElementById('toast'),
       };
 
@@ -150,6 +154,17 @@
       this.el.btnVictoryReplay.addEventListener('click', () => {
         unlock();
         this.state.loadLevel(0, true);
+      });
+
+      this.el.sliderFreq.addEventListener('input', () => {
+        const v = parseFloat(this.el.sliderFreq.value);
+        this.state.setRippleFrequency(v);
+        this.el.valFreq.textContent = `${v.toFixed(1)}×`;
+      });
+      this.el.sliderSpeed.addEventListener('input', () => {
+        const v = parseFloat(this.el.sliderSpeed.value);
+        this.state.setRippleSpeed(v);
+        this.el.valSpeed.textContent = `${v.toFixed(2).replace(/0$/, '')}×`;
       });
     }
 
@@ -382,7 +397,16 @@
 
       const maxScale = Math.max(1.15, net.amp, ...components.map((c) => c.amp));
       const ampToPx = (h * 0.39) / maxScale;
-      const wt = time * C.WAVE_OMEGA;
+      const rFreq = this.state.rippleFrequency || 1.0;
+      const rSpeed = this.state.rippleSpeed || 1.0;
+      const wt = time * C.WAVE_OMEGA * rSpeed;
+
+      // Show direction arrow glyph + live strength in inspector readout
+      const dirArrows = ['↓', '←', '↑', '→']; // arrival side OPP -> flow direction
+      const flowTag = components.length === 1 && components[0].dir != null
+        ? `${dirArrows[components[0].dir]} `
+        : '';
+      this.el.scopeAmp.textContent = `${flowTag}STR ${net.amp.toFixed(2)}`;
 
       // Draw each individual arriving wave dashed
       if (components.length > 1 || tile.type === 'bridge') {
@@ -395,7 +419,7 @@
           ctx.beginPath();
           for (let x = 0; x <= w; x += 3) {
             const spatial = (x / w) * Math.PI * 4;
-            const y = midY - WP.sampleWave(comp.amp, comp.phase, wt, spatial) * ampToPx;
+            const y = midY - WP.sampleWave(comp.amp, comp.phase, wt, spatial, rFreq) * ampToPx;
             if (x === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
@@ -404,7 +428,7 @@
         ctx.restore();
       }
 
-      // Draw bold net superposition wave (except on isolated bridges where individual axes are clearer)
+      // Draw bold glowing net superposition ripple line (except on isolated bridges where individual axes are clearer)
       if (tile.type !== 'bridge') {
         const netColor = net.amp <= 0.14 && components.length >= 2
           ? C.COLORS.destructive
@@ -414,13 +438,13 @@
 
         ctx.save();
         ctx.shadowColor = netColor;
-        ctx.shadowBlur = 8;
+        ctx.shadowBlur = 9;
         ctx.strokeStyle = netColor;
         ctx.lineWidth = 2.4;
         ctx.beginPath();
         for (let x = 0; x <= w; x += 3) {
           const spatial = (x / w) * Math.PI * 4;
-          const y = midY - WP.sampleWave(net.amp, net.phase, wt, spatial) * ampToPx;
+          const y = midY - WP.sampleWave(net.amp, net.phase, wt, spatial, rFreq) * ampToPx;
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }

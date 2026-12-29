@@ -346,6 +346,37 @@ html, body {
   color: var(--brass-bright);
 }
 
+.ripple-sliders {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(212, 163, 89, 0.16);
+}
+
+.ripple-control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--brass);
+}
+
+.ripple-control input[type="range"] {
+  width: 82px;
+  accent-color: #ff9c33;
+  cursor: pointer;
+}
+
+.ripple-val {
+  min-width: 34px;
+  color: var(--text-main);
+  font-weight: 600;
+}
+
 /* Oscilloscope inspector */
 .scope-card {
   width: 268px;

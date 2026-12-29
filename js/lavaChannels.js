@@ -349,12 +349,17 @@
   }
 
   /**
-   * Draws glowing molten lava streams flowing through the narrow underground tubes.
+   * Draws glowing molten lava streams & moving energy ripple lines flowing through
+   * the narrow underground tubes, driven by direction, strength, frequency, and speed.
    */
-  function drawWaveStreams(ctx, solution, originX, originY, tileSize, time) {
+  function drawWaveStreams(ctx, solution, originX, originY, tileSize, time, rippleParams) {
     if (!solution || !solution.segments) return;
+    const freq = (rippleParams && rippleParams.frequency) || 1.0;
+    const speed = (rippleParams && rippleParams.speed) || 1.0;
+
     ctx.save();
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
     for (const seg of solution.segments) {
       if (!seg.active) continue;
@@ -364,17 +369,17 @@
       const y2 = originY + (seg.y2 + 0.5) * tileSize;
 
       if (seg.fwd.amp >= 0.015) {
-        drawSingleStream(ctx, x1, y1, x2, y2, seg.fwd.amp, seg.fwd.phase, tileSize, time, seg.overloaded);
+        drawSingleStream(ctx, x1, y1, x2, y2, seg.fwd.amp, seg.fwd.phase, tileSize, time, seg.overloaded, freq, speed);
       }
       if (seg.bwd.amp >= 0.015) {
-        drawSingleStream(ctx, x2, y2, x1, y1, seg.bwd.amp, seg.bwd.phase, tileSize, time, seg.overloaded);
+        drawSingleStream(ctx, x2, y2, x1, y1, seg.bwd.amp, seg.bwd.phase, tileSize, time, seg.overloaded, freq, speed);
       }
     }
 
     ctx.restore();
   }
 
-  function drawSingleStream(ctx, x1, y1, x2, y2, amp, phase, tileSize, time, overloaded) {
+  function drawSingleStream(ctx, x1, y1, x2, y2, amp, phase, tileSize, time, overloaded, frequency, speed) {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const len = Math.hypot(dx, dy);
@@ -384,40 +389,47 @@
     const nx = -uy;
     const ny = ux;
 
-    const clampedAmp = Math.min(1.6, amp);
+    const freq = frequency != null ? frequency : 1.0;
+    const spd = speed != null ? speed : 1.0;
+    const clampedAmp = Math.min(1.65, amp);
     const waveColor = overloaded ? '#fff6d8' : phaseToColor(phase);
-    const baseW = Math.max(2, tileSize * (0.042 + 0.056 * clampedAmp));
-    // Keep wave amplitude tucked tightly inside the narrow underground lava tube!
-    const sway = tileSize * 0.068 * Math.min(1.25, clampedAmp);
+    const baseW = Math.max(1.8, tileSize * (0.036 + 0.052 * clampedAmp));
+    // Lateral oscillation scales with strength while fitting inside the narrow tube
+    const sway = tileSize * 0.072 * Math.min(1.25, clampedAmp);
+    const animPhase = time * WAVE_OMEGA * spd;
+    // Spatial wavenumber scales with frequency so higher frequency = tighter glowing ripples
+    const spatialK = HALF_PI * freq;
 
     // 1. Deep incandescent molten under-stream filling narrow tube bed
     ctx.strokeStyle = '#d93e0e';
+    ctx.globalAlpha = Math.min(0.5, 0.16 + 0.24 * clampedAmp);
+    ctx.lineWidth = Math.max(4, tileSize * 0.18);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // 2. Wide luminous plasma glow halo hugging the glowing line path
+    ctx.save();
+    ctx.strokeStyle = waveColor;
+    ctx.globalAlpha = Math.min(0.45, 0.14 + 0.24 * clampedAmp);
+    ctx.lineWidth = baseW * 2.9;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Secondary counter-harmonic trailing glowing ripple line (layered shimmer)
+    const samples = Math.max(20, Math.round(18 * freq));
+    ctx.strokeStyle = waveColor;
     ctx.globalAlpha = Math.min(0.55, 0.20 + 0.26 * clampedAmp);
-    ctx.lineWidth = Math.max(4, tileSize * 0.19);
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-
-    // 2. Soft glowing phase aura reflecting off inner basalt canyon walls
-    ctx.strokeStyle = waveColor;
-    ctx.globalAlpha = Math.min(0.42, 0.14 + 0.22 * clampedAmp);
-    ctx.lineWidth = baseW * 2.8;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-
-    // 3. Undulating primary glowing lava ribbon
-    const samples = 20;
-    ctx.globalAlpha = Math.min(0.98, 0.48 + 0.50 * clampedAmp);
-    ctx.strokeStyle = waveColor;
-    ctx.lineWidth = baseW * 0.92;
+    ctx.lineWidth = Math.max(1.1, baseW * 0.56);
     ctx.beginPath();
     for (let i = 0; i <= samples; i++) {
       const f = i / samples;
-      const localPhase = phase + f * HALF_PI;
-      const offset = Math.sin(time * WAVE_OMEGA - localPhase) * sway;
+      const localPhase = phase + f * spatialK;
+      const offset = Math.sin(animPhase - localPhase - 0.65) * sway * 0.78;
       const px = x1 + dx * f + nx * offset;
       const py = y1 + dy * f + ny * offset;
       if (i === 0) ctx.moveTo(px, py);
@@ -425,16 +437,36 @@
     }
     ctx.stroke();
 
-    // 4. Blazing white-hot molten core filament
-    if (amp >= 0.35) {
-      ctx.globalAlpha = Math.min(0.94, (amp - 0.2) * 0.78);
+    // 4. Primary animated glowing energy ripple line
+    ctx.save();
+    ctx.shadowColor = waveColor;
+    ctx.shadowBlur = 8 + clampedAmp * 10;
+    ctx.globalAlpha = Math.min(0.99, 0.52 + 0.47 * clampedAmp);
+    ctx.strokeStyle = waveColor;
+    ctx.lineWidth = baseW * 0.88;
+    ctx.beginPath();
+    for (let i = 0; i <= samples; i++) {
+      const f = i / samples;
+      const localPhase = phase + f * spatialK;
+      const offset = Math.sin(animPhase - localPhase) * sway;
+      const px = x1 + dx * f + nx * offset;
+      const py = y1 + dy * f + ny * offset;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // 5. Blazing white-hot molten filament spine along the glowing ripple line
+    if (amp >= 0.28) {
+      ctx.globalAlpha = Math.min(0.95, (amp - 0.15) * 0.82);
       ctx.strokeStyle = '#fff9df';
-      ctx.lineWidth = Math.max(1.2, baseW * 0.36);
+      ctx.lineWidth = Math.max(1.1, baseW * 0.32);
       ctx.beginPath();
       for (let i = 0; i <= samples; i++) {
         const f = i / samples;
-        const localPhase = phase + f * HALF_PI;
-        const offset = Math.sin(time * WAVE_OMEGA - localPhase) * sway;
+        const localPhase = phase + f * spatialK;
+        const offset = Math.sin(animPhase - localPhase) * sway;
         const px = x1 + dx * f + nx * offset;
         const py = y1 + dy * f + ny * offset;
         if (i === 0) ctx.moveTo(px, py);
@@ -443,33 +475,41 @@
       ctx.stroke();
     }
 
-    // 5. Flowing bright magma beads & glowing heat bubbles inside the stream
-    const beadCount = 3;
-    ctx.fillStyle = '#fff8dc';
-    for (let b = 0; b < beadCount; b++) {
-      const progress = ((time * 0.76 - phase / (Math.PI * 2) + b / beadCount) % 1 + 1) % 1;
-      const localPhase = phase + progress * HALF_PI;
-      const offset = Math.sin(time * WAVE_OMEGA - localPhase) * sway;
-      const bx = x1 + dx * progress + nx * offset;
-      const by = y1 + dy * progress + ny * offset;
-      const alpha = Math.min(0.95, 0.32 + clampedAmp * 0.56) * Math.sin(progress * Math.PI);
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.arc(bx, by, Math.max(1.4, tileSize * 0.025 * (0.65 + clampedAmp * 0.5)), 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // 6. Moving curved Energy Ripple Wavefront Lines (density = frequency, velocity = speed, span = strength)
+    const rippleCount = Math.max(1, Math.round(2 * freq));
+    const arcSpan = Math.max(5, tileSize * (0.095 + 0.055 * Math.min(1.4, clampedAmp)));
+    const arcCurve = Math.max(3, tileSize * 0.055);
+    ctx.save();
+    ctx.shadowColor = waveColor;
+    ctx.shadowBlur = 7 + clampedAmp * 6;
+    for (let r = 0; r < rippleCount; r++) {
+      const progress = ((time * 0.72 * spd - phase / (Math.PI * 2) + r / rippleCount) % 1 + 1) % 1;
+      const envelope = Math.sin(progress * Math.PI);
+      const rx = x1 + dx * progress;
+      const ry = y1 + dy * progress;
 
-    // 6. Crisp directional flow chevron showing exact wave travel path along the narrow channel
-    const cProg = ((time * 0.55) % 1 + 1) % 1;
+      // Glowing curved transverse ripple arc line bowing forward in travel direction
+      ctx.strokeStyle = r % 2 === 0 ? '#fff6d6' : waveColor;
+      ctx.globalAlpha = Math.min(0.96, (0.36 + clampedAmp * 0.5) * envelope);
+      ctx.lineWidth = Math.max(1.2, 1.3 + clampedAmp * 0.9);
+      ctx.beginPath();
+      ctx.moveTo(rx - ux * arcCurve + nx * arcSpan, ry - uy * arcCurve + ny * arcSpan);
+      ctx.quadraticCurveTo(rx + ux * arcCurve * 1.15, ry + uy * arcCurve * 1.15, rx - ux * arcCurve - nx * arcSpan, ry - uy * arcCurve - ny * arcSpan);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 7. Crisp directional glowing arrowhead chevron confirming travel direction
+    const cProg = ((time * 0.62 * spd) % 1 + 1) % 1;
     const chx = x1 + dx * cProg;
     const chy = y1 + dy * cProg;
-    const cSize = Math.max(4, tileSize * 0.075);
-    ctx.globalAlpha = Math.min(0.82, 0.32 + clampedAmp * 0.38) * Math.sin(cProg * Math.PI);
+    const cSize = Math.max(4, tileSize * 0.072);
+    ctx.globalAlpha = Math.min(0.88, 0.34 + clampedAmp * 0.42) * Math.sin(cProg * Math.PI);
     ctx.strokeStyle = '#fff9df';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(chx - ux * cSize + nx * cSize * 0.72, chy - uy * cSize + ny * cSize * 0.72);
-    ctx.lineTo(chx + ux * cSize * 0.45, chy + uy * cSize * 0.45);
+    ctx.lineTo(chx + ux * cSize * 0.48, chy + uy * cSize * 0.48);
     ctx.lineTo(chx - ux * cSize - nx * cSize * 0.72, chy - uy * cSize - ny * cSize * 0.72);
     ctx.stroke();
 

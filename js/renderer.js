@@ -235,8 +235,12 @@
       // 4. Narrow deep-cut underground lava tubes (walls + shadowed bed + arch ribs)
       LC.drawTrenchBase(ctx, lvl, this.originX, this.originY, this.tileSize, time, sol);
 
-      // 5. Glowing molten lava wave streams flowing inside narrow tubes
-      LC.drawWaveStreams(ctx, sol, this.originX, this.originY, this.tileSize, time);
+      // 5. Glowing molten lava wave streams & moving energy ripple lines flowing inside narrow tubes
+      const rippleParams = {
+        frequency: this.state.rippleFrequency || 1.0,
+        speed: this.state.rippleSpeed || 1.0,
+      };
+      LC.drawWaveStreams(ctx, sol, this.originX, this.originY, this.tileSize, time, rippleParams);
 
       // 6. Bridge flow overlays & cracked basalt tube-plug seals
       for (let y = 0; y < lvl.height; y++) {
@@ -272,7 +276,7 @@
           if (tile.type === 'wall') {
             BV.drawWall(ctx, cx, cy, this.tileSize, x, y);
           } else if (tile.type === 'source') {
-            BV.drawSource(ctx, tile, cx, cy, this.tileSize, time);
+            BV.drawSource(ctx, tile, cx, cy, this.tileSize, time * rippleParams.speed, rippleParams.frequency);
           } else if (tile.type === 'vent') {
             const vInfo = sol && sol.vents.find((v) => v.x === x && v.y === y);
             if (vInfo) {
@@ -281,7 +285,7 @@
                 this.spawnBurst(cx, cy, vInfo.mode === 'cancel' ? '#5ee7ec' : '#ffe675', 16);
               }
               this.prevSolvedMap.set(vInfo.id, vInfo.satisfied);
-              BV.drawVent(ctx, vInfo, cx, cy, this.tileSize, time, isHovered);
+              BV.drawVent(ctx, vInfo, cx, cy, this.tileSize, time * rippleParams.speed, isHovered);
             }
           } else if (WS.isOpticalElement(tile)) {
             const st = sol && sol.tileStats.get(C.keyXY(x, y));

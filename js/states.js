@@ -27,6 +27,8 @@
       this.lockDuration = 1.05; // seconds of stable resonance to lock chamber
       this.hintTile = null;
       this.hintTimer = 0;
+      this.rippleFrequency = C.DEFAULT_RIPPLE_FREQ || 1.0;
+      this.rippleSpeed = C.DEFAULT_RIPPLE_SPEED || 1.0;
       this.prevVentSatisfied = new Map();
       this.listeners = new Set();
 
@@ -267,6 +269,16 @@
       this.progress.muted = Boolean(muted);
       this._saveProgress();
       this.emit('muted', this.progress.muted);
+    }
+
+    setRippleFrequency(freq) {
+      this.rippleFrequency = C.clamp(Number(freq) || 1.0, 0.5, 2.5);
+      this.emit('rippleParams', { frequency: this.rippleFrequency, speed: this.rippleSpeed });
+    }
+
+    setRippleSpeed(speed) {
+      this.rippleSpeed = C.clamp(Number(speed) || 1.0, 0.25, 2.5);
+      this.emit('rippleParams', { frequency: this.rippleFrequency, speed: this.rippleSpeed });
     }
   }
 
